@@ -17,6 +17,10 @@ goldfish_cache.py). Runs as root.
         (SuggestRemoteName, with its Url and GPGKey) and that does not
         exist yet is added first, so that the first installation of such an
         app goes through the cache too.
+    goldfish-cache-client publishers REMOTE:REF...
+        on a cache, before goldfish-apps installs these apps: notes where
+        they have their extra data, so that the cache fetches it for the
+        other devices too
     goldfish-cache-client extra-data DIR REMOTE:REF...
         before goldfish-apps installs or updates these refs: for each ref
         whose remote points to a cache, reads its Flatpak extra data from
@@ -404,33 +408,24 @@ def extra_data_of(remote, ref):
     if result.returncode != 0:
         log(f"Could not read the metadata of {ref} from {remote}: {result.stderr.strip()}")
         return []
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    parser.optionxform = str
     try:
-        parser.read_string(result.stdout)
+        entries = gc.parse_extra_data(result.stdout)
     except configparser.Error as error:
         log(f"The metadata of {ref} cannot be read: {error}")
         return []
-    if not parser.has_section("Extra Data"):
-        return []
-    group = parser["Extra Data"]
     files = []
-    for key in group:
-        if not key.startswith("uri"):
-            continue
-        suffix = key[3:]
-        uri = group[key]
-        name = group.get("name" + suffix) or urllib.parse.unquote(
-            urllib.parse.urlsplit(uri).path.rsplit("/", 1)[-1])
-        sha256 = group.get("checksum" + suffix, "").lower()
+    for entry in entries:
+        uri = entry["uri"]
+        name = entry["name"] or urllib.parse.unquote(urllib.parse.urlsplit(uri).path.rsplit("/", 1)[-1])
+        sha256 = entry["checksum"].lower()
         try:
-            size = int(group.get("size" + suffix, ""))
+            size = int(entry["size"])
         except ValueError:
             size = 0
         if gc.SHA256_RE.match(sha256) and gc.valid_extra_data_name(name) and 0 < size <= gc.EXTRA_DATA_MAX:
             files.append((sha256, name, size, uri))
         else:
-            log(f"Extra data {key} of {ref} left out (no valid name, checksum or size).")
+            log(f"Extra data {uri} of {ref} left out (no valid name, checksum or size).")
     return files
 
 
@@ -500,6 +495,24 @@ def extra_data(directory, specs):
     return 0
 
 
+def publishers(specs):
+    """On a cache: where the apps REMOTE:REF, which are about to be
+    installed here, have their extra data. The other devices of the school
+    get the same apps at the same time, so the cache has to know it before
+    its own installation ends."""
+    if not roles()["cache"]:
+        return 0
+    found = set()
+    for spec in specs:
+        remote, _sep, ref = spec.partition(":")
+        found |= {gc.publisher_address(uri) for _sha256, _name, _size, uri in extra_data_of(remote, ref)}
+    os.makedirs(gc.CACHE_STATE, exist_ok=True)
+    with open(gc.SCHOOL_PUBLISHERS + ".new", "w", encoding="utf-8") as f:
+        json.dump(sorted(found - {""}), f)
+    os.replace(gc.SCHOOL_PUBLISHERS + ".new", gc.SCHOOL_PUBLISHERS)
+    return 0
+
+
 def main(args):
     if os.geteuid() != 0:
         print("goldfish-cache-client must run as root.", file=sys.stderr)
@@ -508,6 +521,8 @@ def main(args):
         return refresh()
     if args[:1] == ["apps"]:
         return apps(args[1:])
+    if args[:1] == ["publishers"]:
+        return publishers(args[1:])
     if args[:1] == ["extra-data"] and len(args) >= 2:
         try:
             return extra_data(args[1], args[2:])

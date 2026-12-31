@@ -55,7 +55,8 @@ from GitHub; a remote's URL does not change it). On port 47111:
     GET  /extra-data/SHA256/NAME?uri=URL&size=BYTES
 
 The cache fetches the file once from URL (https only, only below the
-addresses where the apps of this image have their files, public hosts only,
+addresses where the apps of this image, or the apps the school installs on
+the cache itself, have their files, public hosts only,
 at most EXTRA_DATA_MAX bytes), keeps it only if its size and SHA-256 match the
 request, and serves it from then on by SHA256 and NAME. nginx hands the
 request to the fetcher on 127.0.0.1:47113 (part of goldfish-server), which
@@ -69,7 +70,9 @@ size and SHA-256 against the signed commit (goldfish-cache-client
 extra-data, goldfish-apps).
 """
 
+import configparser
 import contextlib
+import glob
 import fcntl
 import hashlib
 import ipaddress
@@ -93,6 +96,8 @@ EXTRA_DATA_MAX = 4 * 2 ** 30                          # bytes per extra data fil
 
 # --- On the cache (root) ------------------------------------------------------------------
 CACHE_STATE = gs.STATE_DIR + "/cache"                 # configuration of the containers
+SCHOOL_PUBLISHERS = CACHE_STATE + "/publishers.json"  # of the apps being installed on this cache
+INSTALLED_APPS = "/var/lib/flatpak"
 CACHE_TLS = gs.TLS_DIR                                # root only
 CACHE_CERT = CACHE_TLS + "/cache.crt"
 CACHE_KEY = CACHE_TLS + "/cache.key"
@@ -491,20 +496,59 @@ def check_source_url(url):
         raise ValueError(f"not a public host: {parts.hostname}")
 
 
-def check_publisher(url, redirected=False):
-    """Extra data comes only from the publishers of this image's apps
-    (required-hosts.json, written by the build): a file's own address must
-    lie below one the apps use (for GitHub the project); a redirect may
-    lead to the hosts these addresses are known to use."""
-    sources = [s for s in goldfish_hosts.load_sources() or [] if s.get("extra_data")]
+def parse_extra_data(metadata):
+    """[{"uri", "name", "checksum", "size"}] of the [Extra Data] in an
+    app's METADATA (each further file's keys have the same suffix). The
+    values are not checked. configparser.Error if it cannot be read."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.optionxform = str
+    parser.read_string(metadata)
+    if not parser.has_section("Extra Data"):
+        return []
+    group = parser["Extra Data"]
+    return [{"uri": group[key], **{k: group.get(k + key[3:], "") for k in ("name", "checksum", "size")}}
+            for key in group if key.startswith("uri")]
+
+
+def publisher_address(url):
+    """https://github.com/OWNER/PROJECT/ of a file somewhere below it (as
+    extra_data_prefix in build/required-hosts.py); "" if it is not https."""
     parts = urllib.parse.urlsplit(url)
-    if redirected:
-        known = parts.netloc in {host["host"] for s in sources for host in s["hosts"]}
-    else:
-        known = (any(url.startswith(prefix) for s in sources for prefix in s["extra_data"])
-                 and not any(part in (".", "..") for part in re.split(r"[/\\]", urllib.parse.unquote(parts.path))))
-    if not known:
-        raise ValueError(f"no publisher of the apps: {url}")
+    if parts.scheme != "https" or not parts.netloc:
+        return ""
+    return f"https://{parts.netloc}/" + "".join(f"{d}/" for d in parts.path.split("/")[1:-1][:2])
+
+
+def school_publishers():
+    """The same addresses for the apps that are installed on this cache, or
+    being installed (goldfish-cache-client publishers). Only the admin's app
+    list brings an app there, so a request alone cannot add an address."""
+    known = read_json(SCHOOL_PUBLISHERS, [])
+    addresses = {a for a in known if isinstance(a, str)} if isinstance(known, list) else set()
+    for path in glob.glob(INSTALLED_APPS + "/app/*/*/*/active/metadata") \
+            + glob.glob(INSTALLED_APPS + "/runtime/*/*/*/active/metadata"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                addresses |= {publisher_address(e["uri"]) for e in parse_extra_data(f.read())}
+        except (OSError, ValueError, configparser.Error):
+            continue
+    return addresses - {""}
+
+
+def check_publisher(url):
+    """Extra data comes only from the publishers of the apps: a file's own
+    address must lie below one the apps use (for GitHub the project).
+    Returns the hosts a redirect may lead to: for the apps of this image
+    those the build found (required-hosts.json), for an app the school
+    added None, any public host (check_source_url)."""
+    sources = [s for s in goldfish_hosts.load_sources() or [] if s.get("extra_data")]
+    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+    if not any(part in (".", "..") for part in re.split(r"[/\\]", path)):
+        if any(url.startswith(prefix) for s in sources for prefix in s["extra_data"]):
+            return {host["host"] for s in sources for host in s["hosts"]}
+        if any(url.startswith(prefix) for prefix in school_publishers()):
+            return None
+    raise ValueError(f"no publisher of the apps: {url}")
 
 
 def extra_data_path(sha256, name):
@@ -608,11 +652,12 @@ def fetch_extra_data(sha256, name, url, size, log=print):
 
     class Redirects(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
-            check_publisher(newurl, redirected=True)
+            if redirects is not None and urllib.parse.urlsplit(newurl).netloc not in redirects:
+                raise ValueError(f"redirect to an unknown host: {newurl}")
             check_source_url(newurl)
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-    check_publisher(url)
+    redirects = check_publisher(url)
     check_source_url(url)
     directory = os.path.join(EXTRA_DATA, sha256)
     os.makedirs(directory, mode=0o755, exist_ok=True)

@@ -609,6 +609,19 @@ def notify_failure(notifier, failures):
         f.write(today + "\n")
 
 
+def remote_ref(entry, app_id):
+    """"remote:ref" of an app of the list; "" if its remote does not exist
+    (yet) or its .flatpakref could not be downloaded."""
+    if not is_url(entry):
+        return f"flathub:{app_id}"
+    if app_id == entry:
+        return ""
+    remote, branch = flatpakref_value(entry, "SuggestRemoteName"), flatpakref_value(entry, "Branch")
+    if not remote or not remote_exists(remote):
+        return ""
+    return f"{remote}:{app_id}//{branch}" if branch else f"{remote}:{app_id}"
+
+
 def install(notifier):
     """Install missing apps, remove unlisted ones. Raises on failure."""
     state = load_state()
@@ -634,6 +647,11 @@ def install(notifier):
     if new_refs:
         use_cache(new_refs)
 
+    if missing and os.path.exists(CACHE_CLIENT):
+        # A cache may then fetch these apps' extra data for other devices.
+        refs = [ref for entry, app_id in missing if (ref := remote_ref(entry, app_id))]
+        subprocess.run([CACHE_CLIENT, "publishers", *refs], check=False)
+
     failed = []
     total = len(missing)
     for number, (entry, app_id) in enumerate(missing, 1):
@@ -653,20 +671,17 @@ def install(notifier):
                "new apps appear in the start menu.",
                f"{number} von {total}: {name}. Sie können weiterarbeiten; "
                "neue Apps erscheinen im Startmenü."))
-        remote = flatpakref_value(entry, "SuggestRemoteName") if is_url(entry) else ""
-        refs = []
-        if is_url(entry) and remote and remote_exists(remote):
+        ref = remote_ref(entry, app_id)
+        refs = [ref] if ref else []
+        if is_url(entry) and ref:
             # Its remote is there already (an earlier app of the same
             # source, or added for the cache): install from it, also while
             # it points to a cache.
-            command = ["install", "--system", "--noninteractive", "-y", remote, app_id]
-            branch = flatpakref_value(entry, "Branch")
-            refs = [f"{remote}:{app_id}//{branch}" if branch else f"{remote}:{app_id}"]
+            command = ["install", "--system", "--noninteractive", "-y", ref.partition(":")[0], app_id]
         elif is_url(entry):
             command = ["install", "--system", "--noninteractive", "-y", "--from", ref_file]
         else:
             command = ["install", "--system", "--noninteractive", "-y", "flathub", app_id]
-            refs = [f"flathub:{app_id}"]
         result, output = flatpak_with_extra_data(command, refs)
         if result != 0 or not is_installed(app_id):
             if is_url(entry):

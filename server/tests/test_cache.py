@@ -17,6 +17,7 @@ the rest (.github/test-vm/server-cache-test.sh).
 
 import json
 import os
+import shutil
 import socket
 import ssl
 import subprocess
@@ -25,6 +26,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -383,6 +385,11 @@ class ExtraDataTest(unittest.TestCase):
             def do_GET(self):
                 test.asked.append(self.path)
                 test.go.wait(10)
+                if self.path == "/moved":
+                    self.send_response(302)
+                    self.send_header("Location", test.url)
+                    self.end_headers()
+                    return
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -397,7 +404,7 @@ class ExtraDataTest(unittest.TestCase):
                    mock.patch.object(gc, "ANDROID_DATA", self.dir + "/android"),
                    mock.patch.object(gc, "FETCH_PORT", 0),
                    mock.patch.object(gc, "check_source_url", lambda url: None),
-                   mock.patch.object(gc, "check_publisher", lambda url, redirected=False: None)]
+                   mock.patch.object(gc, "check_publisher", lambda url: None)]
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
@@ -452,22 +459,52 @@ class ExtraDataTest(unittest.TestCase):
                 {"name": "dl.flatpark.org", "role": "apps", "extra_data": ["https://github.com/school/office/"],
                  "hosts": [{"host": "github.com"}, {"host": "release-assets.githubusercontent.com"}]}]}, f)
         load = gc.goldfish_hosts.load_sources
-        with mock.patch.object(gc.goldfish_hosts, "load_sources", lambda: load(hosts)):
-            CHECK_PUBLISHER("https://github.com/school/office/releases/download/v2/office.tar.gz")
-            CHECK_PUBLISHER("https://release-assets.githubusercontent.com/x?sig=1", redirected=True)
-            for url, redirected in (("https://github.com/school/office2/a.deb", False),
-                                    ("https://github.com/school/office/../../other/a.deb", False),
-                                    ("https://github.com/school/office/%2e%2e/%2e%2e/other/a.deb", False),
-                                    ("https://github.com.example.org/school/office/a.deb", False),
-                                    ("https://release-assets.githubusercontent.com/x", False),
-                                    ("https://example.org/a.deb", True), ("https://github.com:8443/a", True)):
-                with self.assertRaises(ValueError, msg=url):
-                    CHECK_PUBLISHER(url, redirected)
-        with mock.patch.object(gc.goldfish_hosts, "load_sources", lambda: None), self.assertRaises(ValueError):
-            CHECK_PUBLISHER("https://github.com/school/office/a.deb")
-        with mock.patch.object(gc, "check_publisher", CHECK_PUBLISHER):
-            self.assertEqual(self.get(self.sha, "app.deb", self.url, len(self.data))[0], 502)
+        with mock.patch.object(gc, "INSTALLED_APPS", self.dir + "/none"):
+            with mock.patch.object(gc.goldfish_hosts, "load_sources", lambda: load(hosts)):
+                self.assertEqual(CHECK_PUBLISHER("https://github.com/school/office/releases/download/v2/office.tar.gz"),
+                                 {"github.com", "release-assets.githubusercontent.com"})
+                for url in ("https://github.com/school/office2/a.deb",
+                            "https://github.com/school/office/../../other/a.deb",
+                            "https://github.com/school/office/%2e%2e/%2e%2e/other/a.deb",
+                            "https://github.com.example.org/school/office/a.deb",
+                            "https://release-assets.githubusercontent.com/x"):
+                    with self.assertRaises(ValueError, msg=url):
+                        CHECK_PUBLISHER(url)
+            with mock.patch.object(gc.goldfish_hosts, "load_sources", lambda: None), self.assertRaises(ValueError):
+                CHECK_PUBLISHER("https://github.com/school/office/a.deb")
+            with mock.patch.object(gc, "check_publisher", CHECK_PUBLISHER):
+                self.assertEqual(self.get(self.sha, "app.deb", self.url, len(self.data))[0], 502)
         self.assertEqual(self.asked, [])
+
+    def test_a_redirect_leaves_only_to_known_hosts(self):
+        origin = urllib.parse.urlsplit(self.url)
+        moved = f"{origin.scheme}://{origin.netloc}/moved"
+        for allowed, status in (({"release-assets.example"}, 502), ({origin.netloc}, 200), (None, 200)):
+            with mock.patch.object(gc, "check_publisher", lambda url, hosts=allowed: hosts):
+                self.assertEqual(self.get(self.sha, "app.deb", moved, len(self.data))[0], status, allowed)
+            shutil.rmtree(gc.EXTRA_DATA, ignore_errors=True)
+
+    def test_apps_the_school_added(self):
+        """An app on the cache itself, installed or being installed."""
+        app = self.dir + "/flatpak/app/org.example.Own/x86_64/stable/active"
+        os.makedirs(app)
+        with open(app + "/metadata", "w", encoding="utf-8") as f:
+            f.write("[Application]\nname=org.example.Own\n\n[Extra Data]\nname=a.deb\nchecksum=00\nsize=5\n"
+                    "uri=https://github.com/own/app/releases/download/v1/a.deb\n"
+                    "uri-1=http://plain.example/x/y/z.deb\nname-1=z.deb\n")
+        noted = self.dir + "/publishers.json"
+        with mock.patch.object(gc, "INSTALLED_APPS", self.dir + "/flatpak"), \
+                mock.patch.object(gc, "SCHOOL_PUBLISHERS", noted), \
+                mock.patch.object(gc.goldfish_hosts, "load_sources", lambda: []):
+            self.assertEqual(gc.school_publishers(), {"https://github.com/own/app/"})
+            self.assertIsNone(CHECK_PUBLISHER("https://github.com/own/app/releases/download/v2/a.deb"))
+            for url in ("https://github.com/own/other/a.deb", "https://github.com/own/app/../other/a.deb",
+                        "http://plain.example/x/y/z.deb", "https://new.example/pool/a/b.deb"):
+                with self.assertRaises(ValueError, msg=url):
+                    CHECK_PUBLISHER(url)
+            with open(noted, "w", encoding="utf-8") as f:
+                json.dump(["https://new.example/pool/a/"], f)
+            self.assertIsNone(CHECK_PUBLISHER("https://new.example/pool/a/b.deb"))
 
     def test_space_is_reserved_for_all_downloads_together(self):
         """Many requests at the same time cannot get more than the limit."""
