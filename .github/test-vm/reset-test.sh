@@ -31,8 +31,11 @@ rs_labels_check() {
     vm_root "findmnt ${rs_home}; ls -laZ ${rs_home} ${rs_layers} ${rs_layers}/current/files" | tee "$artifacts/reset-labels.txt"
     [ "$(vm_root "findmnt --noheadings --output FSTYPE --mountpoint ${rs_home}")" = overlay ] || fail "guest's home is no overlay"
     vm_root "ls -Zd ${rs_home}" | grep -q user_home_dir_t || fail "the home is not labelled user_home_dir_t"
-    # What restorecon would change: nothing (-n only shows it).
-    wrong=$(vm_root "restorecon -RFnv ${rs_home}" | grep -v -E '/\.cache/|/\.config/pulse|/\.local/share/gvfs' | head -n 20 || true)
+    # What restorecon would change: nothing (-n only shows it). The SELinux user
+    # alone does not count: it says who made a file (the session makes .cache),
+    # and Fedora's policy decides nothing by it.
+    wrong=$(vm_root "restorecon -RFnv ${rs_home}" | grep -v -E '/\.cache/|/\.config/pulse|/\.local/share/gvfs' |
+        grep -v -E ' from [a-z_]+:(\S+) to [a-z_]+:\1$' | head -n 20 || true)
     echo "restorecon would change: ${wrong:-nothing}"
     [ -z "$wrong" ] || fail "files in the home carry other SELinux labels than a home (reset-labels.txt)"
     as_guest "mkdir ~/label-test && touch ~/label-test/file && ls -Z ~/label-test" | grep -q user_home_t || fail "a new file is not labelled user_home_t"
