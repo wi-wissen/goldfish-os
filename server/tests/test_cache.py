@@ -7,7 +7,8 @@ Checks: the certificate of port 47111 is no CA, is valid for the cache's
 own names only (a TLS connection under another name fails, a certificate
 it signed is refused) and is made again only when the names change; a
 device takes a certificate only if it is exactly one, no CA and valid for
-the cache's own names and addresses alone; the
+the cache's own names and addresses alone; the school server hands a cache
+out only with the admin's approval; the
 order of the caches (own room first); the files for bootc and the trust
 anchors, and that they are removed again with the cache; the entries the
 school server keeps; the nginx configuration it writes. The VM test does
@@ -286,6 +287,55 @@ class DeviceSideTest(unittest.TestCase):
         self.assertIsNone(gc.clean_entry({"name": "x", "address": "x", "fingerprint": "12", "room": ""}))
         self.assertIsNone(gc.clean_entry({"name": "x", "address": "", "fingerprint": FP_A, "room": ""}))
         self.assertIsNone(gc.clean_entry({"name": 1, "address": "x", "fingerprint": FP_A, "room": ""}))
+
+
+class ApprovalTest(unittest.TestCase):
+    """The school server's list: a cache is handed out only once approved."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        patch = mock.patch.object(gc, "CACHES_ON_SERVER", self.dir + "/state/caches.json")
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.entry = {"name": "r21-01", "address": "r21-01.local", "fingerprint": FP_A, "room": "r21"}
+
+    def test_waits_for_the_approval(self):
+        self.assertFalse(gc.announce("dev1", dict(self.entry, approved=True)))  # not for the device to say
+        self.assertEqual(gc.approved_caches(), {})
+        self.assertIsNone(gc.approve("dev1", FP_B))   # another certificate than the admin saw
+        self.assertIsNone(gc.approve("dev2", FP_A))
+        self.assertEqual(gc.approved_caches(), {})
+        self.assertTrue(gc.approve("dev1", FP_A)["approved"])
+        self.assertEqual(list(gc.approved_caches()), ["dev1"])
+        self.assertTrue(gc.announce("dev1", self.entry))
+        self.assertTrue(gc.announce("dev1", dict(self.entry, room="r22")))
+        self.assertEqual(gc.approved_caches()["dev1"]["room"], "r22")
+        self.assertFalse(gc.approve("dev1", FP_A, approved=False)["approved"])
+        self.assertEqual(gc.approved_caches(), {})
+
+    def test_an_approval_is_for_one_cache(self):
+        for change in ({"fingerprint": FP_B}, {"address": "r12-01.local"}, {"name": "r12-01"}):
+            gc.announce("dev1", self.entry)
+            gc.approve("dev1", FP_A)
+            self.assertFalse(gc.announce("dev1", dict(self.entry, **change)), change)
+            self.assertEqual(gc.approved_caches(), {})
+        gc.announce("dev1", self.entry)
+        gc.approve("dev1", FP_A)
+        self.assertFalse(gc.announce("dev2", self.entry))  # another device with the same words
+        gc.withdraw("dev1")
+        self.assertEqual(list(gc.announced_caches()), ["dev2"])
+        self.assertFalse(gc.announce("dev1", self.entry))
+
+    def test_two_writers(self):
+        for number in range(20):
+            gc.announce(f"dev{number}", self.entry)
+        threads = [threading.Thread(target=gc.approve, args=(f"dev{n}", FP_A)) for n in range(20)] \
+            + [threading.Thread(target=gc.announce, args=(f"new{n}", self.entry)) for n in range(20)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual((len(gc.approved_caches()), len(gc.announced_caches())), (20, 40))
 
 
 class ConfigurationTest(unittest.TestCase):

@@ -328,7 +328,9 @@ stage; this list is what only real hardware, a real network and a real day show.
 
 ### Caches
 
-- [ ] On the cache PC switch on **Updates zwischenspeichern**. On a device of that room
+- [ ] On the cache PC switch on **Updates zwischenspeichern**. After its next start the page
+      *Server* on the school server lists it with a code, the same as on the cache PC:
+      **Freigeben**. Before that no device uses it. On a device of that room
       an app update (*Check for updates now* in Device Info) and the next image update
       come from it: the page *Server* of the device shows a check mark next to the cache.
 - [ ] With the cache switched off, the same device updates from the internet.

@@ -20,7 +20,7 @@ accounts and a second list of apps, and solve none of this.
 | 47110, server | `GET /v1/settings` | as before; `files` also holds `android`. Laptops ignore the topic, as they ignore every topic they do not know |
 | 47110, server | `GET /v1/android/apps` | the uploaded apps: package, version, size, SHA-256 (paired devices) |
 | 47110, server | `GET /v1/android/apps/PACKAGE.apk` | the uploaded file, with Range and ETag (paired devices) |
-| 47110, server | `GET /v1/android/sources` | what a cache may load: package names of F-Droid, fixed addresses, and projects at GitHub with the names of their files (announced caches only) |
+| 47110, server | `GET /v1/android/sources` | what a cache may load: package names of F-Droid, fixed addresses, and projects at GitHub with the names of their files (caches the admin approved only) |
 
 A cache asks for the sources every 10 minutes, and at once when a tablet asks for an ID it
 does not know, so that an app added just now is not loaded thirty times.

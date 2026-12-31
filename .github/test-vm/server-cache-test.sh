@@ -21,7 +21,9 @@
 #   1. both caches pull zot and nginx with the digests of containers.lock
 #      only when the role is switched on; port 47111; the key of the
 #      certificate root only; nginx's workers are not root
-#   2. the device knows both caches (school server's list and key proof),
+#   2. both caches announce themselves and wait for the approval on the
+#      school server: until then the device uses none, although both hold the
+#      school's key; approved, the device knows both (school server's list),
 #      own room first: trust anchors, certs.d, registries.conf.d mirrors;
 #      the anchored certificate is accepted for the cache's name and
 #      refused for any other name; a cache that hands out a CA certificate
@@ -48,8 +50,8 @@
 #   6. cache B's role switched off: the device drops it (anchor removed,
 #      no mirror), both caches off: apps from the origin, Concat with its
 #      extra data directly from the publisher
-#   7. a cache with a fingerprint not in the server's list and without the
-#      key is never used
+#   7. a cache with a fingerprint not in the server's list is never used,
+#      with or without the key
 #   8. no school server: a device paired with a cache by the key updates
 #      through it
 # The points marked "to verify" in the specification are answered in lines
@@ -165,6 +167,12 @@ zot_mark() { vm_root "$1" "journalctl -u goldfish-cache-zot.service -o cat --no-
 zot_since() { vm_root "$1" "journalctl -u goldfish-cache-zot.service -o cat --no-pager | tail -n +$(($2 + 1))"; }
 caches_json() { vm_root device "cat /var/lib/goldfish/server/caches.json 2> /dev/null | jq -c 'map_values(del(.identity, .certificate))' || echo '{}'"; }
 remote_url() { vm_ssh device "flatpak remotes --system --columns=name,url" | awk -v r="$1" '$1 == r {print $2}'; }
+approve_cache() { # NAME [FINGERPRINT]: as the button on the page Server of the school server
+    local entry
+    entry=$(vm_ssh server "cat /var/lib/goldfish-server/caches.json" |
+        jq -r --arg n "$1" 'to_entries[] | select(.value.name == $n) | "\(.key) \(.value.fingerprint)"')
+    [ -n "$entry" ] && vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server cache approve ${entry% *} ${2:-${entry#* }}"
+}
 refresh_device() { vm_root device "/usr/libexec/goldfish-server/goldfish-cache-client refresh" >> "$artifacts/device-refresh.txt" 2>&1; }
 # shellcheck source=.github/test-vm/server-site-shots.sh
 . "$(dirname "$0")/server-site-shots.sh"
@@ -332,6 +340,20 @@ for vm in cachea cacheb; do
 done
 vm_root server "cat /var/lib/goldfish-server/caches.json" > "$artifacts/2-server-caches.json" || fail "the school server has no list of caches"
 jq -e '[.[] | .name] | sort == ["r12-03", "r21-01"]' "$artifacts/2-server-caches.json" > /dev/null || fail "the school server's list does not hold both caches (2-server-caches.json)"
+jq -e '[.[] | .approved] == [false, false]' "$artifacts/2-server-caches.json" > /dev/null || fail "a new cache is approved by itself (2-server-caches.json)"
+refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
+[ "$(caches_json | jq length)" = 0 ] || fail "the device uses a cache nobody approved (device-refresh.txt)"
+vm_ssh device "test ! -e /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "a cache nobody approved is a mirror"
+wait_for_desktop server
+gui server goldfish-test-setup "goldfish-device-setup --page server"
+sleep 12
+screenshot server device-setup-caches-waiting.png
+gui_stop server goldfish-test-setup
+if approve_cache r12-03 "$(printf '%064d' 0)" >> "$artifacts/2-approve.txt" 2>&1; then
+    fail "r12-03 was approved with another certificate's fingerprint (2-approve.txt)"
+fi
+for vm in cachea cacheb; do approve_cache "${name[$vm]}" >> "$artifacts/2-approve.txt" 2>&1 || fail "${name[$vm]} could not be approved (2-approve.txt)"; done
+pass "r12-03 and r21-01 waited for the approval on r12-01, the device used neither of them although both hold the school's key (device-setup-caches-waiting.png); then both were approved"
 refresh_device || fail "the cache client failed on the device (device-refresh.txt)"
 caches_json > "$artifacts/2-device-caches.json"
 jq -e '[.[] | select(.certificate == null)] | length == 0' "$artifacts/2-device-caches.json" > /dev/null || true
@@ -352,7 +374,7 @@ for other in dl.flathub.org ghcr.io r21-01.local; do
     fi
 done
 grep -qi "certificate\|SSL" "$artifacts/2-anchor-other.txt" || fail "no certificate error for other names (2-anchor-other.txt)"
-pass "the device knows r12-03 and r21-01 (school server's list and key proof), own room first: 2 trust anchors, certs.d, mirrors r12-03, r21-01; r12-03's certificate is accepted for r12-03.local and refused for dl.flathub.org, ghcr.io and r21-01.local"
+pass "the device knows r12-03 and r21-01 (school server's list), own room first: 2 trust anchors, certs.d, mirrors r12-03, r21-01; r12-03's certificate is accepted for r12-03.local and refused for dl.flathub.org, ghcr.io and r21-01.local"
 
 log "r21-01 hands out other certificates for port 47111"
 cache_tls=/var/lib/goldfish-server/tls
@@ -638,20 +660,29 @@ pass "no cache answers: Concat installs from https://dl.flatpark.org/ with its e
 
 # --- 7. A fingerprint not in the list, a cache without the key ------------------------------
 
-log "r21-01 again as a cache, then with another certificate and without the key"
+log "r21-01 again as a cache: approved anew, then with another certificate"
 apply_device cacheb '{"version": 1, "room": "r21", "number": "01", "cache": true}' > "$artifacts/7-switch-on.txt" 2>&1 || fail "the role could not be switched on again"
 for _ in $(seq 60); do vm_ssh cacheb "ss -ltn | grep -q ':47111 '" && break; sleep 3; done
 vm_root cacheb "/usr/libexec/goldfish-server/goldfish-cache-client refresh" >> "$artifacts/7-switch-on.txt" 2>&1 || true
-vm_root cacheb "rm /etc/goldfish/config/server.json /var/lib/goldfish-server/tls/server.crt /var/lib/goldfish-server/tls/server.key && systemctl restart goldfish-server.service"
+refresh_device
+! vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "r21-01 is used although its approval ended with its role"
+approve_cache r21-01 >> "$artifacts/7-switch-on.txt" 2>&1 || fail "r21-01 could not be approved again (7-switch-on.txt)"
+refresh_device
+vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "r21-01 approved again is no mirror (device-refresh.txt)"
+# Another certificate, the school's key still there; it announces itself again.
+vm_root cacheb "rm /var/lib/goldfish-server/tls/server.crt /var/lib/goldfish-server/tls/server.key && systemctl restart goldfish-server.service"
 for _ in $(seq 60); do vm_ssh cacheb "ss -ltn | grep -q ':47110 '" && break; sleep 3; done
+vm_root cacheb "/usr/libexec/goldfish-server/goldfish-cache-client refresh" >> "$artifacts/7-switch-on.txt" 2>&1 || true
+vm_root server "cat /var/lib/goldfish-server/caches.json" > "$artifacts/7-server-caches.json"
+jq -e '[.[] | select(.name == "r21-01") | .approved] == [false]' "$artifacts/7-server-caches.json" > /dev/null || fail "r21-01 with another certificate kept its approval (7-server-caches.json)"
 refresh_device
 caches_json > "$artifacts/7-device-caches.json"
-grep -q "r21-01.*another certificate\|r21-01 not used\|Cache r21-01 not used" "$artifacts/device-refresh.txt" || fail "the device did not refuse r21-01 (device-refresh.txt)"
+! grep -q r21-01 "$artifacts/7-device-caches.json" || fail "the device still knows r21-01 (7-device-caches.json)"
 ! vm_ssh device "grep -q r21-01 /etc/containers/registries.conf.d/50-goldfish-cache.conf" || fail "r21-01 with a fingerprint not in the list became a mirror"
 ! vm_ssh device "ls /etc/containers/certs.d" | grep -q r21-01 || fail "r21-01 with a fingerprint not in the list got into certs.d"
 vm_root device "/usr/libexec/goldfish-server/goldfish-cache-client apps" > "$artifacts/7-apps.txt" 2>&1
-[ "$(remote_url flathub)" = "https://dl.flathub.org/repo/" ] || fail "the device uses $(remote_url flathub) although r21-01 is not in the list and has no key"
-pass "r21-01 announced as a cache with a fingerprint not in the school server's list and without the key: never used (no mirror, no anchor, apps from the origin)"
+[ "$(remote_url flathub)" = "https://dl.flathub.org/repo/" ] || fail "the device uses $(remote_url flathub) although r21-01 is not in the list"
+pass "r21-01's approval ended with its role; approved again it was a mirror; with another certificate it waits for a new approval and, although it holds the school's key, is not used (no mirror, no anchor, apps from the origin)"
 
 # --- 8. No school server: a cache paired by the key ----------------------------------------
 

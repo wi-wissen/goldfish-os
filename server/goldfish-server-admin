@@ -62,6 +62,10 @@ password) and exits:
         reached that server with that fingerprint and was accepted there
     goldfish-server-admin change --cancel
         withdraw the announcement
+    goldfish-server-admin cache approve|withdraw DEVICE-ID FINGERPRINT
+        hand the cache out to the paired devices that the device DEVICE-ID
+        announced with the certificate FINGERPRINT, or no longer
+        (caches.json, goldfish_cache.py)
     goldfish-server-admin backup [--files]
         the backup archive on stdout (GNU tar, gzip): goldfish-backup.json
         (the manifest), the server's settings as it hands them out
@@ -104,6 +108,7 @@ import goldfish_android as gan  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 import goldfish_server_rekey as rekey  # noqa: E402
 import goldfish_bestschule as bs  # noqa: E402
+import goldfish_cache as gc  # noqa: E402
 import goldfish_accounts as ga  # noqa: E402
 import goldfish_update as gu  # noqa: E402
 import goldfish_server_accounts as gsa  # noqa: E402
@@ -341,6 +346,15 @@ def change(address, fingerprint):
         print(f"Warning: {error}; devices switch once they reach it.", file=sys.stderr)
     write_world_json(gs.CHANGE, {"address": address, "fingerprint": fingerprint, "announced": now()})
     print(f"Server change announced: {address} (code {gs.short_code(fingerprint)}).")
+
+
+def cache(action, device_id, fingerprint):
+    school_server_role()
+    entry = gc.approve(device_id, fingerprint, action == "approve")
+    if entry is None:
+        raise Failure("This cache is not announced (any more).")
+    print(f"Cache {entry['name']} (code {gs.short_code(entry['fingerprint'])}) "
+          + ("approved: the paired devices get it." if entry["approved"] else "is no longer handed out."))
 
 
 def cancel_change():
@@ -598,6 +612,8 @@ def command(args):
             cancel_change()
         elif len(args) == 3 and args[0] == "change":
             change(args[1].strip(), args[2])
+        elif len(args) == 4 and args[0] == "cache" and args[1] in ("approve", "withdraw"):
+            cache(*args[1:])
         elif args in (["backup"], ["backup", "--files"]):
             if sys.stdout.isatty():
                 raise Failure("The backup is binary: send stdout to a file.")

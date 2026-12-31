@@ -142,7 +142,13 @@ def keep(address, fingerprint, pem, data, how):
     name = str(data.get("name", ""))[:63]
     if kind == "cache":
         # A cache paired in Device setup: one more cache this device trusts
-        # (goldfish_cache.py); the pairing with the school server stays.
+        # (goldfish_cache.py). With a school server only its list counts.
+        pairing = gs.read_pairing()
+        if pairing and pairing.get("kind") == "server":
+            raise gs.ServerError(f"{name or address} is a cache: approve it on the school server "
+                                 "(Device setup, page Server).",
+                                 f"{name or address} ist ein Zwischenspeicher: Bitte auf dem Schulserver freigeben "
+                                 "(Geräte-Einrichtung, Seite Server).")
         import goldfish_cache as gc
         caches = gc.read_json(gc.CACHES, {}) or {}
         caches[fingerprint] = {"by": how, "name": name or address, "address": address, "fingerprint": fingerprint,

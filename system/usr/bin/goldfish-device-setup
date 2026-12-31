@@ -1395,6 +1395,17 @@ class SetupWindow(Adw.ApplicationWindow):
         if usage.get("used") is not None:
             roles.add(self.info_row(tr("Used: {}", "Belegt: {}").format(size_text(usage["used"])),
                                     tr("{} free", "noch {} frei").format(size_text(usage.get("free", 0)))))
+        if self.roles.get("cache") and not self.roles.get("server"):
+            # To compare when the cache is approved on the school server.
+            try:
+                with open(SERVER_FINGERPRINT, encoding="ascii") as f:
+                    roles.add(self.code_row(tr("Code to compare", "Code zum Vergleichen"),
+                                            server.short_code(f.read().strip())))
+            except OSError:
+                pass
+            if read_json(CACHE_LIST).get("approval") == "waiting":
+                roles.add(self.info_row(tr("Waits for the approval on the school server",
+                                           "Wartet auf die Freigabe am Schulserver")))
         self.server_switch = Adw.SwitchRow(title=tr("School server", "Schulserver"),
                                            active=bool(self.roles.get("server")))
         roles.add(self.server_switch)
@@ -1461,13 +1472,22 @@ class SetupWindow(Adw.ApplicationWindow):
         caches = status.get("caches") or []
         if self.roles.get("server"):
             announced = read_json(CACHES_ON_SERVER)
-            caches = sorted((c for c in announced.values() if isinstance(c, dict)),
-                            key=lambda c: (str(c.get("room", "")), str(c.get("name", ""))))
+            # Those that wait for the approval come first.
+            caches = sorted((dict(c, device_id=device) for device, c in announced.items() if isinstance(c, dict)),
+                            key=lambda c: (c.get("approved") is True, str(c.get("room", "")), str(c.get("name", ""))))
         if not caches:
             return
         box = group(title=tr("Caches", "Zwischenspeicher"))
+        if any("device_id" in c and c.get("approved") is not True for c in caches):
+            box.set_description(tr("Devices use a cache only after its approval. The same code is on the page Server "
+                                   "of Device setup on the cache.",
+                                   "Geräte nutzen einen Zwischenspeicher erst nach der Freigabe. Derselbe Code steht "
+                                   "in der Geräte-Einrichtung des Zwischenspeichers auf der Seite Server."))
         for cache in caches:
             room = cache.get("room") or ""
+            if "device_id" in cache:
+                box.add(self.approval_row(cache, room))
+                continue
             row = Adw.ActionRow(title=cache.get("name", "?"),
                                 subtitle=tr("Room {}", "Raum {}").format(room) if room else "", use_markup=False)
             row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
@@ -1476,6 +1496,24 @@ class SetupWindow(Adw.ApplicationWindow):
                                          tooltip_text=tr("In use", "In Verwendung")))
             box.add(row)
         page.add(box)
+
+    def approval_row(self, cache, room):
+        """On the school server: a cache that announced itself, with the
+        button that approves it or takes the approval back."""
+        approved = cache.get("approved") is True
+        row = Adw.ActionRow(title=str(cache.get("name", "?")), use_markup=False, subtitle=" · ".join(
+            t for t in (tr("Room {}", "Raum {}").format(room) if room else "",
+                        "" if approved else server.short_code(str(cache.get("fingerprint", "")))) if t))
+        row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
+        button = Gtk.Button(label=tr("Withdraw", "Zurücknehmen") if approved else tr("Approve", "Freigeben"),
+                            valign=Gtk.Align.CENTER)
+        if not approved:
+            button.add_css_class("suggested-action")
+        button.connect("clicked", lambda _b: self.run_apply(
+            ["--server", "cache", "withdraw" if approved else "approve", cache["device_id"],
+             str(cache.get("fingerprint", ""))]))
+        row.add_suffix(button)
+        return row
 
     def school_server_groups(self, page):
         """On the school server: distributing settings, the server change,
@@ -1737,6 +1775,8 @@ class SetupWindow(Adw.ApplicationWindow):
         self.found_group.add(self.address_row)
         self.found_rows.append(searching)
 
+        # With a school server only its list of caches counts.
+        only_servers = bool(self.server_status.get("fingerprint")) or bool(self.roles.get("server"))
         # Already connected or used: not offered again.
         known = {c.get("name") for c in read_json(CACHE_LIST).get("caches") or []}
         if self.server_status.get("fingerprint") and self.server_status.get("name"):
@@ -1745,7 +1785,7 @@ class SetupWindow(Adw.ApplicationWindow):
         def work():
             found, hidden = [], 0
             for entry in server.discover(4):
-                if "server" not in entry["roles"] and "cache" not in entry["roles"]:
+                if "server" not in entry["roles"] and (only_servers or "cache" not in entry["roles"]):
                     continue
                 if entry["name"] == socket.gethostname():
                     continue  # this device itself (a cache)

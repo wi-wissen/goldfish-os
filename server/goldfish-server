@@ -42,7 +42,8 @@ and makes the certificate of port 47111 again if the device's names or
 addresses changed; it stops the containers when the role is switched off
 (the data stays). It also runs the fetcher of the apps' extra data on
 127.0.0.1:47113 (behind nginx's /extra-data/). A cache paired with the
-school server announces itself there; the school server hands the list of caches to its paired devices.
+school server announces itself there; the school server hands the list of
+the caches the admin approved to its paired devices.
 
 Settings distribution (switch "Einstellungen verteilen" in Device setup,
 /var/lib/goldfish-server/settings.json): GET /v1/settings answers a paired
@@ -446,10 +447,10 @@ class Handler(BaseHTTPRequestHandler):
         if name == "apps":
             self.answer(200, ga.apps_answer())
         elif name == "sources":
-            # The addresses may hold a secret: only for a device that has
-            # proved that it is a cache.
-            if device not in gc.announced_caches():
-                self.answer(403, {"error": "not an announced cache"})
+            # The addresses may hold a secret: only for a cache the admin
+            # approved.
+            if device not in gc.approved_caches():
+                self.answer(403, {"error": "not an approved cache"})
             else:
                 self.answer(200, ga.sources())
         elif name.startswith("apps/") and name.endswith(".apk"):
@@ -654,11 +655,11 @@ class Handler(BaseHTTPRequestHandler):
         return device
 
     def caches_list(self):
-        """The caches of the school for a paired device: the announced
-        ones and the server itself if it is a cache."""
+        """The caches of the school for a paired device: those the admin
+        approved and the server itself if it is a cache."""
         if self.paired_device() is None:
             return
-        caches = [entry for entry in gc.announced_caches().values() if gc.clean_entry(entry)]
+        caches = [gc.clean_entry(entry) for entry in gc.approved_caches().values()]
         if "cache" in self.server.roles:
             caches.append({"name": socket.gethostname(), "address": socket.gethostname() + ".local",
                            "fingerprint": self.server.fingerprint, "room": config.device_room()})
@@ -666,8 +667,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def caches_announce(self, address):
         """A paired cache announces itself (or that its role is off: an
-        empty fingerprint). Kept only if the certificate at its address
-        has the fingerprint it gives."""
+        empty fingerprint). Kept only if the device at its address has the
+        certificate with the fingerprint it gives, is a cache and has a
+        proper certificate for port 47111; handed out only once the admin
+        has approved it."""
         device = self.paired_device()
         if device is None:
             return
@@ -681,16 +684,21 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(400, {"error": "bad request"})
             return
         try:
-            found = gs.pem_fingerprint(gs.fetch_certificate(entry["address"], timeout=5))
-        except gs.ServerError:
-            found = None
-        if found != entry["fingerprint"]:
-            log(f"Cache announcement from {address} refused: {entry['address']} does not have its certificate.")
-            self.answer(409, {"error": "certificate does not match"})
+            pem = gs.fetch_certificate(entry["address"], timeout=5)
+            if gs.pem_fingerprint(pem) != entry["fingerprint"]:
+                raise ValueError("it does not have this certificate")
+            status, info = gs.call(entry["address"], entry["fingerprint"], pem, "GET", "/v1/cache", timeout=8)
+            if status != 200:
+                raise ValueError("it is no cache")
+            gc.checked_certificate(info.get("certificate"), entry["name"], gc.current_addresses(entry["address"]))
+        except (gs.ServerError, ValueError) as error:
+            log(f"Cache announcement from {address} refused: {entry['address']}: {error}.")
+            self.answer(409, {"error": "not the cache it says"})
             return
-        gc.announce(device, entry)
-        log(f"Cache {entry['name']} ({entry['address']}, room {entry['room'] or '-'}) announced.")
-        self.answer(200, {"ok": True})
+        approved = gc.announce(device, entry)
+        log(f"Cache {entry['name']} ({entry['address']}, room {entry['room'] or '-'}) announced, "
+            f"{'approved' if approved else 'waits for the approval in Device setup'}.")
+        self.answer(200, {"ok": True, "approved": approved})
 
     def key_pairing(self, address):
         key = pairing_key()

@@ -27,8 +27,10 @@ goldfish_cache.py). Runs as root.
         against the signed commit. A file the cache cannot give is left out:
         Flatpak then downloads it from its publisher. Always exits 0.
 
-A device trusts a cache only by its certificate fingerprint, from one of:
-  - the school server's list (a paired device asks it, GET /v1/caches);
+A device trusts a cache only by its certificate fingerprint. In a school with
+a school server its list alone counts: the caches the admin approved there
+(a paired device asks for it, GET /v1/caches; the school server itself reads
+it). A device that is not paired with a school server takes them from:
   - the key proof of server.json: every cache announced by mDNS that
     proves it holds the school's pairing key is pinned;
   - pairing in Device setup with the cache's admin password.
@@ -117,12 +119,18 @@ def key_proof(entry, key):
     return address, pem, fingerprint
 
 
-def from_server():
-    """The school server's list of caches, or None if this device is not
-    paired with a school server or it cannot be reached."""
+def school_server():
+    """True if a school server decides on this device's caches: it is paired
+    with one, or it is the school server."""
     pairing = gs.read_pairing()
-    if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
-        return None
+    return roles()["server"] or bool(pairing and pairing.get("kind") == "server" and pairing.get("token"))
+
+
+def from_server():
+    """The school server's list of caches, or None if it cannot be reached."""
+    if roles()["server"]:
+        return [gc.clean_entry(entry) for entry in gc.approved_caches().values()]
+    pairing = gs.read_pairing()
     try:
         with open(gs.PAIRED_CERT, encoding="ascii") as f:
             pem = f.read()
@@ -166,27 +174,32 @@ def cache_info(cache):
     return dict(data, certificate=certificate, addresses=addresses)
 
 
-def refresh():
-    caches = load_caches()
-    mine = own_fingerprint()
-    found = [e for e in gs.discover(4) if "cache" in e["roles"]]
-
-    # 1. The school server's list (replaces the earlier entries it gave).
+def by_the_server(caches):
+    """The school server's list replaces CACHES; while it cannot be reached,
+    what it gave before stays."""
+    for fingerprint in [f for f, c in caches.items() if c.get("by") != "server"]:
+        log(f"Cache {caches[fingerprint].get('name')} is not from the school server's list; dropped.")
+        del caches[fingerprint]
     listed = from_server()
-    if listed is not None:
-        for fingerprint in [f for f, c in caches.items() if c.get("by") == "server"]:
-            if fingerprint not in {e["fingerprint"] for e in listed}:
-                log(f"Cache {caches[fingerprint]['name']} is no longer in the school server's list.")
-                del caches[fingerprint]
-        for entry in listed:
-            cache = caches.setdefault(entry["fingerprint"], {"by": "server", "added": now()})
-            if cache.get("by") == "server":
-                cache.update(entry)
+    if listed is None:
+        return
+    for fingerprint in [f for f in caches if f not in {e["fingerprint"] for e in listed}]:
+        log(f"Cache {caches[fingerprint]['name']} is no longer in the school server's list.")
+        del caches[fingerprint]
+    for entry in listed:
+        caches.setdefault(entry["fingerprint"], {"by": "server", "added": now()}).update(entry)
 
-    # 2. The key proof with every cache announced in the network.
+
+def by_the_key(caches, mine):
+    """Without a school server: the key proof with every cache announced in
+    the network, besides those paired in Device setup."""
+    for fingerprint in [f for f, c in caches.items() if c.get("by") == "server"]:
+        log(f"Cache {caches[fingerprint].get('name')} is from the list of a school server this device "
+            "is no longer paired with; dropped.")
+        del caches[fingerprint]
     server_json = config.load_applied("server") or {}
     key = server_json.get("key") if isinstance(server_json.get("key"), str) else ""
-    for entry in found:
+    for entry in [e for e in gs.discover(4) if "cache" in e["roles"]]:
         address = gs.server_address(entry)
         try:
             pem = gs.fetch_certificate(address, timeout=5)
@@ -196,8 +209,7 @@ def refresh():
         if fingerprint == mine:
             continue
         # The name now has another certificate: drop what was pinned for it.
-        for old in [f for f, c in caches.items() if c.get("name") == entry["name"] and f != fingerprint
-                    and c.get("by") in ("key", "password")]:
+        for old in [f for f, c in caches.items() if c.get("name") == entry["name"] and f != fingerprint]:
             log(f"Cache {entry['name']} is announced with another certificate; the old one is dropped.")
             del caches[old]
         if fingerprint in caches:
@@ -214,7 +226,16 @@ def refresh():
         caches[fingerprint] = {"by": "key", "name": entry["name"], "address": address, "fingerprint": fingerprint,
                                "room": entry.get("room", ""), "identity": pem, "added": now()}
 
-    # 3. Each cache's certificate of port 47111, over its pinned port 47110.
+
+def refresh():
+    caches = load_caches()
+    mine = own_fingerprint()
+    if school_server():
+        by_the_server(caches)
+    else:
+        by_the_key(caches, mine)
+
+    # Each cache's certificate of port 47111, over its pinned port 47110.
     for fingerprint, cache in list(caches.items()):
         if fingerprint == mine:
             del caches[fingerprint]
@@ -243,24 +264,26 @@ def refresh():
     registry, repository = gc.image_repository()
     gc.apply_trust(order, registry, repository, log)
     save_caches(caches)
-    status(order)
-    announce_self()
+    status(order, approval=announce_self() or "")
     log("Caches in order: " + (", ".join(f"{c['name']} ({c.get('room') or '-'})" for c in order) or "none"))
     return 0
 
 
-def status(order, apps_source=None):
+def status(order, apps_source=None, approval=None):
     old = gc.read_json(gc.DEVICE_CACHE_STATUS, {}) or {}
     data = {"caches": [{"name": c["name"], "room": c.get("room", ""), "address": c["address"],
                         "by": c.get("by", ""), "ready": bool(c.get("certificate"))} for c in order],
             "apps_source": apps_source if apps_source is not None else old.get("apps_source", ""),
+            # On a cache: "approved" or "waiting" at the school server.
+            "approval": approval if approval is not None else old.get("approval", ""),
             "updated": now()}
     gc.write_text(gc.DEVICE_CACHE_STATUS, json.dumps(data, ensure_ascii=False) + "\n")
 
 
 def announce_self():
     """A device with the cache role that is paired with the school server
-    tells it its address and fingerprint (or that the role is off)."""
+    tells it its address and fingerprint (or that the role is off). Returns
+    "approved" or "waiting" as the server answered, else None."""
     pairing = gs.read_pairing()
     if not pairing or pairing.get("kind") != "server" or not pairing.get("token"):
         return
@@ -275,15 +298,19 @@ def announce_self():
     try:
         with open(gs.PAIRED_CERT, encoding="ascii") as f:
             pem = f.read()
-        code, _data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/caches/announce",
+        code, data = gs.call(pairing["address"], pairing["fingerprint"], pem, "POST", "/v1/caches/announce",
                               body, token=pairing["token"])
     except (OSError, gs.ServerError) as error:
         log(f"Could not announce this cache to the school server: {error}")
         return
     if code == 200:
         gc.write_text(gs.CLIENT_DIR + "/announced.json", json.dumps({"announced": is_cache}) + "\n", mode=0o600)
-        log("Announced this cache to the school server." if is_cache else
-            "Told the school server that this device is no cache any more.")
+        if is_cache:
+            approved = data.get("approved") is True
+            log("Announced this cache to the school server"
+                + (", which hands it out." if approved else "; it waits for the approval there."))
+            return "approved" if approved else "waiting"
+        log("Told the school server that this device is no cache any more.")
     else:
         log(f"The school server refused the announcement of this cache (HTTP {code}).")
 

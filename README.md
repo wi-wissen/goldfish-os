@@ -1520,8 +1520,13 @@ pull-through cache of the image's registry, and nginx, which serves the cache on
 fetched from the origin, everything else is kept). The data lies in
 `/var/cache/goldfish-server/`; switching the role off stops the containers and keeps it.
 
-A device uses only caches it knows by their certificate fingerprint: from the school
-server's list, by the key proof of `server.json`, or paired in Device setup. It uses the
+A device uses only caches it knows by their certificate fingerprint. In a school with a
+school server these are the caches the admin approved there: a new cache appears on the page
+*Server* of the school server's Device setup with its code and the button *Freigeben*, and the
+paired devices get it only after that, whatever else announces itself in the network. After a
+change to another school server the caches are approved there once again. Without a school
+server a device finds them by the key proof of `server.json`, or is paired with one in Device
+setup. It uses the
 cache of its own room first, then the others, then the internet: bootc gets them as
 mirrors (`/etc/containers/registries.conf.d/50-goldfish-cache.conf`), and before each app
 installation and update `goldfish-apps` points the remotes `flathub` and `flatpark` to the

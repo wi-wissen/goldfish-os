@@ -55,6 +55,8 @@ and README.md, "The configuration package"). Run as root.
                                          school's update channels as JSON
                                          on stdin), change ADDRESS
                                          FINGERPRINT, change --cancel,
+                                         cache approve|withdraw DEVICE-ID
+                                         FINGERPRINT,
                                          backup [--files] (archive on
                                          stdout), restore (archive on stdin)
                                          (server/goldfish-server-admin)
@@ -187,7 +189,7 @@ RESETTABLE = ("apps", "desktop", "rooms", "netdrives", "classroom")
 # without it.
 SERVER_CLIENT = "/usr/libexec/goldfish-server/goldfish-server-client"
 SERVER_ADMIN = "/usr/libexec/goldfish-server/goldfish-server-admin"
-SERVER_COMMANDS = ("distribute", "updates", "change", "backup", "restore")
+SERVER_COMMANDS = ("distribute", "updates", "change", "cache", "backup", "restore")
 # The roles of this device (school server, cache), world-readable.
 SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
 

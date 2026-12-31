@@ -41,9 +41,12 @@ The protocol additions (JSON, see goldfish_server.py for the rest):
     GET  /v1/cache            on a cache: {"name", "room", "port", "certificate"};
                               404 without the cache role
     POST /v1/caches/announce  on the school server, from a paired cache (token):
-                              {"address", "fingerprint", "room", "name"}
+                              {"address", "fingerprint", "room", "name"} -> {"ok",
+                              "approved"}; the school server asks the cache at that
+                              address itself before it keeps the entry
     GET  /v1/caches           on the school server, for a paired device (token):
-                              {"caches": [{"name", "address", "fingerprint", "room"}]}
+                              {"caches": [{"name", "address", "fingerprint", "room"}]},
+                              only those the admin approved (Device setup, page Server)
 
 Extra data (Flatpak's "extra-data": files an app downloads at installation
 from the absolute URL in its signed commit, for example FlatPark's Concat
@@ -64,6 +67,8 @@ size and SHA-256 against the signed commit (goldfish-cache-client
 extra-data, goldfish-apps).
 """
 
+import contextlib
+import fcntl
 import hashlib
 import ipaddress
 import json
@@ -663,28 +668,60 @@ def start_extra_data_fetcher(log=print):
 # --- On the school server: the list of caches -----------------------------------------------
 
 def announced_caches():
+    """{device id: entry} of every cache that announced itself."""
     data = read_json(CACHES_ON_SERVER, {})
     return data if isinstance(data, dict) else {}
 
 
+def approved_caches():
+    """Those of them the admin approved: only they are handed out."""
+    return {device: entry for device, entry in announced_caches().items()
+            if isinstance(entry, dict) and entry.get("approved") is True and clean_entry(entry)}
+
+
+@contextlib.contextmanager
+def changed_caches():
+    """The announced caches to change. The service and the admin's helper
+    both write them, one after the other."""
+    os.makedirs(os.path.dirname(CACHES_ON_SERVER), mode=0o755, exist_ok=True)
+    with open(CACHES_ON_SERVER + ".lock", "w", encoding="ascii") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = announced_caches()
+        yield data
+        write_text(CACHES_ON_SERVER, json.dumps(data, indent=1) + "\n")
+
+
 def announce(device_id, entry):
     """Keep a cache that announced itself (a paired device): checked by
-    the caller. ENTRY: name, address, fingerprint, room."""
-    data = announced_caches()
-    data[device_id] = entry
-    fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
-    os.replace(CACHES_ON_SERVER + ".new", CACHES_ON_SERVER)
+    the caller. ENTRY: name, address, fingerprint, room. A new one waits for
+    the admin's approval; an approval holds for this device with this name,
+    address and certificate. Returns True if the cache is approved."""
+    entry = {key: entry.get(key, "") for key in ("name", "address", "fingerprint", "room")}
+    with changed_caches() as data:
+        old = data.get(device_id)
+        entry["approved"] = isinstance(old, dict) and old.get("approved") is True and all(
+            old.get(key) == entry[key] for key in ("name", "address", "fingerprint"))
+        data[device_id] = entry
+    return entry["approved"]
+
+
+def approve(device_id, fingerprint, approved=True):
+    """The admin approves the cache with FINGERPRINT that the device
+    DEVICE_ID announced, or takes the approval back. Returns its entry, or
+    None if the device announced no such cache."""
+    with changed_caches() as data:
+        entry = data.get(device_id)
+        if not isinstance(entry, dict) or entry.get("fingerprint") != gs.normal_fingerprint(fingerprint):
+            return None
+        entry["approved"] = approved
+        return dict(entry)
 
 
 def withdraw(device_id):
-    data = announced_caches()
-    if data.pop(device_id, None) is not None:
-        fd = os.open(CACHES_ON_SERVER + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=1)
-        os.replace(CACHES_ON_SERVER + ".new", CACHES_ON_SERVER)
+    """The device is no cache any more: its entry goes, with the approval."""
+    if device_id in announced_caches():
+        with changed_caches() as data:
+            data.pop(device_id, None)
 
 
 def clean_entry(data):
