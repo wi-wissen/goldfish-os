@@ -181,19 +181,20 @@ reboot_vm() {
     wait_for_ssh "$1"
 }
 
-# vm_file VM NAME: stdin becomes /dev/shm/stick/NAME on the VM (memory, root only).
+# vm_file VM NAME: stdin becomes /tmp/stick-in/NAME on the VM (memory, admin only).
+# Not /dev/shm: logind empties it for an account that has signed out (RemoveIPC).
 vm_file() {
-    vm_ssh "$1" "umask 077; mkdir -p /dev/shm/stick-in && cat > /dev/shm/stick-in/$2"
+    vm_ssh "$1" "umask 077; mkdir -p /tmp/stick-in && cat > /tmp/stick-in/$2"
 }
 # "reading the stick" with network.json, classroom.json and server.json; the
 # files exist only in memory on the VM.
 read_stick() { # VM
-    vm_ssh "$1" "rm -rf /dev/shm/stick-in"
+    vm_ssh "$1" "rm -rf /tmp/stick-in"
     printf '%s' "$network_json" | vm_file "$1" network.json
     printf '%s' "$classroom_json" | vm_file "$1" classroom.json
     printf '%s' "$server_json" | vm_file "$1" server.json
     vm_root "$1" "rm -rf /run/stick && install -d -m 0700 /run/stick &&
-        install -m 0600 -t /run/stick /dev/shm/stick-in/*.json && rm -rf /dev/shm/stick-in &&
+        install -m 0600 -t /run/stick /tmp/stick-in/*.json && rm -rf /tmp/stick-in &&
         /usr/libexec/goldfish/goldfish-apply-setup --package /run/stick 2>&1; status=\$?; rm -rf /run/stick; exit \$status"
 }
 status_of() { vm_root "$1" "/usr/libexec/goldfish/goldfish-secrets status"; }

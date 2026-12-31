@@ -449,11 +449,20 @@ log "the device refuses the image from the cache if its signature does not match
 # The same image, but the device knows only another key: for it the image is
 # signed wrongly. /etc/containers/policy.json goes before the image's rules.
 openssl ecparam -name prime256v1 -genkey -noout 2> /dev/null | openssl ec -pubout 2> /dev/null | vm_ssh device "cat > /tmp/other.pub"
+# Until the first signed stable version the registry's :latest has no signature
+# at all: then the refusal is the one of an unsigned image, and the checks
+# below that download through the cache get a rule that lets it in.
+if "$repo/.github/sign-image.sh" --verify "${registry}:latest" > /dev/null 2> "$artifacts/latest-signature.err"; then
+    latest_signed=yes refusal="signature verification failed"
+else
+    grep -q "signature was required" "$artifacts/latest-signature.err" || fail "the signature of ${registry}:latest could not be checked (latest-signature.err)"
+    latest_signed=no refusal="signature was required"
+fi
 vm_root device "install -m 0644 /tmp/other.pub /etc/goldfish/test-other.pub &&
     jq --arg image '${registry}' '.transports.docker[\$image][0].keyPaths = [\"/etc/goldfish/test-other.pub\"]' /usr/share/containers/policy.json > /etc/containers/policy.json &&
     chmod 0644 /etc/containers/policy.json"
 ! vm_root device "/usr/libexec/goldfish/goldfish-update" > "$artifacts/3-wrong-signature.txt" 2>&1 || fail "the device took an image with a wrong signature from r12-03"
-grep -q "signature verification failed" "$artifacts/3-wrong-signature.txt" || fail "the image was refused for another reason (3-wrong-signature.txt)"
+grep -qi "$refusal" "$artifacts/3-wrong-signature.txt" || fail "the image was refused for another reason (3-wrong-signature.txt)"
 vm_root device "bootc status --format json" | jq -e '.status.staged == null' > /dev/null || fail "an image with a wrong signature is staged"
 vm_root device "rm /etc/containers/policy.json /etc/goldfish/test-other.pub"
 # Unsigned: a version from before the signature, if the registry has one.
@@ -469,7 +478,14 @@ if [ -n "$unsigned" ]; then
 else
     verify "the registry has no unsigned version; only the wrong signature was tested through the cache"
 fi
-pass "with the internet cut the device refuses the image of r12-03 when it is signed with another key${unsigned:+, and the unsigned ${unsigned}} (3-wrong-signature.txt, 3-unsigned.txt)"
+if [ "$latest_signed" = yes ]; then
+    pass "with the internet cut the device refuses the image of r12-03 when it is signed with another key${unsigned:+, and the unsigned ${unsigned}} (3-wrong-signature.txt, 3-unsigned.txt)"
+else
+    pass "with the internet cut the device refuses the unsigned images of r12-03, latest and ${unsigned} (3-wrong-signature.txt, 3-unsigned.txt)"
+    verify "${registry}:latest is not signed yet: a wrong signature was not tested through the cache, and the downloads below run with a rule that accepts this registry unsigned"
+    vm_root device "jq --arg image '${registry}' '.transports.docker[\$image] = [{type: \"insecureAcceptAnything\"}]' /usr/share/containers/policy.json > /etc/containers/policy.json &&
+        chmod 0644 /etc/containers/policy.json" || fail "the rule for the unsigned images could not be set"
+fi
 
 log "the device stages the image with its internet cut"
 zot_m=$(zot_mark cachea)
@@ -490,11 +506,11 @@ pass "with the internet cut ($(cut_count device) packets rejected) the device st
 
 log "the school's channel is a fixed version: the device follows it through r12-03"
 # The second newest signed version of the registry, or the only one there is
-# (any signed version can be followed).
+# (any signed version can be followed); any version while latest is unsigned.
 channel=""
 signed_versions=0
 for tag in $versions; do
-    "$repo/.github/sign-image.sh" --verify "${registry}:${tag}" > /dev/null 2>&1 || continue
+    [ "$latest_signed" = no ] || "$repo/.github/sign-image.sh" --verify "${registry}:${tag}" > /dev/null 2>&1 || continue
     channel=$tag
     signed_versions=$((signed_versions + 1))
     [ "$signed_versions" -lt 2 ] || break
