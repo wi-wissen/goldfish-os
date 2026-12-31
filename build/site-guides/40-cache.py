@@ -85,8 +85,8 @@ PAGE = {
                 {
                     "title": ("System und Apps", "System and apps"),
                     "text": (
-                        "<p>Der Zwischenspeicher hält das System-Image und alle Apps von Flathub und FlatPark bereit. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>",
-                        "<p>The cache keeps the system image and all apps from Flathub and FlatPark ready. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>"),
+                        "<p>Der Zwischenspeicher hält das System-Image und alle Apps der App-Liste bereit, auch selbst ergänzte. Auch was eine App bei der Installation nachlädt, kommt von ihm. Antwortet kein Zwischenspeicher, lädt das Gerät aus dem Internet.</p>",
+                        "<p>The cache keeps the system image and all apps of the app list ready, including those you added. What an app downloads during installation comes from it too. If no cache answers, the device downloads from the internet.</p>"),
                 },
                 {
                     "title": ("Webfilter", "Web filter"),

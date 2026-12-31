@@ -11,10 +11,13 @@ the cache's own names and addresses alone; the school server hands a cache
 out only with the admin's approval; the
 order of the caches (own room first); the files for bootc and the trust
 anchors, and that they are removed again with the cache; the entries the
-school server keeps; the nginx configuration it writes. The VM test does
+school server keeps; the nginx configuration it writes; which app sources
+go through a cache. The VM test does
 the rest (.github/test-vm/server-cache-test.sh).
 """
 
+import importlib.machinery
+import importlib.util
 import json
 import os
 import shutil
@@ -358,10 +361,123 @@ class ConfigurationTest(unittest.TestCase):
         self.assertNotRegex(nginx, r"@[A-Z_]+@")
         self.assertIn("listen 47111 ssl;", nginx)
         self.assertIn("proxy_pass $origin$path$is_args$args;", nginx)
-        self.assertIn("set $origin https://dl.flathub.org/repo/;", nginx)
+        self.assertIn('flathub "https://dl.flathub.org/repo/";', nginx)
+        self.assertIn('flatpark "https://dl.flatpark.org/";', nginx)
         self.assertIn("proxy_ssl_verify on;", nginx)
         self.assertIn("proxy_cache off;", nginx)
 
+
+
+OWN = "https://apps.example.org/repo/"
+
+
+class AppSourcesTest(unittest.TestCase):
+    """Which app sources go through a cache (goldfish-cache-client apps)."""
+    CACHE = {"name": "r21-01", "address": "r21-01.local", "room": "r21", "certificate": "pem"}
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        loader = importlib.machinery.SourceFileLoader("cache_client", os.path.join(REPO, "server/goldfish-cache-client"))
+        spec = importlib.util.spec_from_loader("cache_client", loader)
+        self.client = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.client)
+        self.urls = {"flathub": "https://dl.flathub.org/repo/"}
+        self.unsigned, self.cache_has = set(), {OWN}
+        for target, name, value in (
+                (gc, "APP_SOURCES", self.dir + "/app-sources.json"), (gc, "CACHE_STATE", self.dir),
+                (gc, "answers", lambda cache: True), (self.client, "load_caches", lambda: {FP_A: self.CACHE}),
+                (self.client, "remote_urls", lambda: dict(self.urls)),
+                (self.client, "unsigned_remotes", lambda: self.unsigned),
+                (self.client, "offers", lambda cache, origin: origin in self.cache_has),
+                (self.client, "status", lambda *args, **kwargs: None),
+                (self.client, "roles", lambda: {"cache": False, "server": False}),
+                (self.client, "log", lambda text: None), (self.client.subprocess, "run", self.flatpak)):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def flatpak(self, command, **_options):
+        if command[1] == "remote-add":
+            self.urls[command[-2]] = command[-1]
+        elif command[1] == "remote-modify":
+            self.urls[command[-1]] = command[-2].partition("=")[2]
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    def ref(self, url=OWN, name="own", key="a2V5", more=""):
+        path = f"{self.dir}/{len(os.listdir(self.dir))}.flatpakref"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"[Flatpak Ref]\nName=org.example.App\nUrl={url}\nSuggestRemoteName={name}\n"
+                    + (f"GPGKey={key}\n" if key else "") + more)
+        return path
+
+    def test_an_own_source_goes_through_the_cache_and_back(self):
+        ref, there = self.ref(), f"https://r21-01.local:47111/{gc.source_path(OWN)}/"
+        self.client.apps([ref])
+        self.assertEqual(self.urls, {"flathub": "https://r21-01.local:47111/flathub/", "own": there})
+        self.assertEqual(gc.app_sources(), ([OWN], {"flathub": "https://dl.flathub.org/repo/", "own": OWN}))
+        with mock.patch.object(gc, "answers", lambda cache: False):
+            self.client.apps([ref])
+        self.assertEqual(self.urls, {"flathub": "https://dl.flathub.org/repo/", "own": OWN})
+        self.client.apps([ref])
+        self.assertEqual(self.urls["own"], there)
+        self.cache_has = set()
+        self.client.apps([ref])
+        self.assertEqual(self.urls["own"], OWN)
+
+    def test_a_source_that_left_the_list(self):
+        self.client.apps([self.ref()])
+        self.client.apps([])
+        self.assertEqual(self.urls["own"], OWN)
+        self.assertEqual(gc.app_sources(), ([], {"flathub": "https://dl.flathub.org/repo/", "own": OWN}))
+
+    def test_what_stays_direct(self):
+        """Unsigned sources, one the cache lacks, one whose runtime has a source of its own."""
+        self.urls["loose"], self.unsigned = "https://loose.example/", {"loose"}
+        before = dict(self.urls, flathub="https://r21-01.local:47111/flathub/")
+        self.cache_has = {"https://loose.example/", "https://two.example/"}
+        self.client.apps([self.ref(key=""), self.ref("http://plain.example/repo"), self.ref("https://loose.example"),
+                          self.ref("https://new.example/"),
+                          self.ref("https://two.example/", more="RuntimeRepo=https://two.example/r.flatpakrepo\n")])
+        self.assertEqual(self.urls, before)
+
+    def test_a_name_that_is_taken(self):
+        self.client.apps([self.ref(name="flathub")])
+        self.assertEqual(self.urls["flathub"], "https://r21-01.local:47111/flathub/")
+        self.assertEqual(self.urls[gc.source_path(OWN)], f"https://r21-01.local:47111/{gc.source_path(OWN)}/")
+
+    def test_the_installer_finds_the_remote(self):
+        """goldfish-apps: the remote of a .flatpakref, also while it points to a cache."""
+        loader = importlib.machinery.SourceFileLoader(
+            "goldfish_apps", os.path.join(REPO, "system/usr/libexec/goldfish/goldfish-apps"))
+        apps = importlib.util.module_from_spec(importlib.util.spec_from_loader("goldfish_apps", loader))
+        loader.exec_module(apps)
+        ref = self.ref(name="flathub")
+        with mock.patch.object(apps, "APP_SOURCES", gc.APP_SOURCES), \
+                mock.patch.object(apps, "flatpakref_path", lambda entry, download=True: ref), \
+                mock.patch.object(apps, "remote_exists", lambda name: name in self.urls), \
+                mock.patch.object(apps, "remote_of_url", lambda url: ""):
+            self.client.apps([])
+            self.assertEqual(apps.remote_ref("https://x/a.flatpakref", "org.example.App"), "")
+            self.client.apps([ref])
+            self.assertEqual(apps.remote_ref("https://x/a.flatpakref", "org.example.App"),
+                             gc.source_path(OWN) + ":org.example.App")
+
+    def test_addresses_for_nginx(self):
+        self.assertEqual(gc.clean_origin("https://apps.example.org/repo"), OWN)
+        for url in ("http://a.example/", "https://a.example/;}", "https://a.example/$x", 'https://a.example/"',
+                    "https://user@a.example/", "https://a.example/?q", "https://a.example/\nx", "file:///x", "", None):
+            self.assertEqual(gc.clean_origin(url), "", url)
+        with open(gc.APP_SOURCES, "w", encoding="utf-8") as f:
+            json.dump({"sources": [OWN, "https://a.example/;}/", 5]}, f)
+        with mock.patch.multiple(gc, CACHE_DATA=self.dir, APPS_DATA=self.dir + "/apps", IMAGE_DATA=self.dir + "/image",
+                                 EXTRA_DATA=self.dir + "/extra", ANDROID_DATA=self.dir + "/android"), \
+                mock.patch.object(gc.os, "chown"):
+            gc.write_configs(os.path.join(REPO, "server/cache"))
+        with open(self.dir + "/nginx.conf", encoding="utf-8") as f:
+            nginx = f.read()
+        self.assertIn(f'{gc.source_path(OWN)} "{OWN}";', nginx)
+        self.assertNotIn("a.example", nginx)
 
 
 class ExtraDataTest(unittest.TestCase):

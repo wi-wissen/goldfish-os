@@ -11,12 +11,17 @@ goldfish_cache.py). Runs as root.
         role that is paired with the school server announces itself there.
     goldfish-cache-client apps [FLATPAKREF...]
         before every app installation and update (goldfish-apps): points
-        the remotes flathub and flatpark to the first cache in that order
-        that answers, or back to their origins when none answers. When a
-        cache answers, a remote of these two that a given .flatpakref names
-        (SuggestRemoteName, with its Url and GPGKey) and that does not
-        exist yet is added first, so that the first installation of such an
-        app goes through the cache too.
+        the remotes flathub and flatpark, and those of the other sources in
+        the app list, to the first cache in that order that answers, or back
+        to their origins when none answers. FLATPAKREF: the files of all apps
+        of the list that have one (Url and GPGKey name the source). A source
+        that signs nothing never goes through a cache: only the connection
+        to the source itself protects it. A cache that does not have another
+        source (its app list is not the same yet, or it cannot reach it) is
+        not used for it. When a cache answers, a remote that does not exist
+        yet is added first, so that the first installation of such an app
+        goes through the cache too. On a cache, the sources of the list are
+        what it offers to the other devices (goldfish_cache.source_path).
     goldfish-cache-client publishers REMOTE:REF...
         on a cache, before goldfish-apps installs these apps: notes where
         they have their extra data, so that the cache fetches it for the
@@ -56,6 +61,7 @@ import configparser
 import http.client
 import json
 import os
+import re
 import shutil
 import tempfile
 import urllib.parse
@@ -72,6 +78,7 @@ import goldfish_server as gs  # noqa: E402
 import goldfish_cache as gc  # noqa: E402
 
 FLATPAK_ENV = dict(os.environ, LC_ALL="C.UTF-8")
+REMOTE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
 
 
 def now():
@@ -347,31 +354,75 @@ def flatpakref_values(path):
     return values
 
 
-def add_remotes(ref_files, urls):
-    """Add the remote a .flatpakref names if it is one of the cached
-    sources (same name and origin URL) and does not exist yet, with the
-    signing key of the .flatpakref (as flatpak install --from would)."""
-    sources = {remote: origin for remote, origin, _path in gc.SOURCES}
+def unsigned_remotes():
+    """The remotes whose content Flatpak accepts without a signature."""
+    result = subprocess.run(["flatpak", "remotes", "--system", "--columns=name,options"],
+                            capture_output=True, text=True, env=FLATPAK_ENV)
+    return {parts[0] for parts in map(str.split, result.stdout.splitlines())
+            if len(parts) >= 2 and "no-gpg-verify" in parts[1].split(",")}
+
+
+def listed_sources(ref_files):
+    """{origin: values of a .flatpakref} of the signed sources in the list."""
+    sources = {}
     for path in ref_files:
         values = flatpakref_values(path)
-        remote, url, key = values.get("SuggestRemoteName", ""), values.get("Url", ""), values.get("GPGKey", "")
-        if remote in urls or remote not in sources or url.rstrip("/") != sources[remote].rstrip("/") or not key:
+        origin = gc.clean_origin(values.get("Url"))
+        if not origin or not values.get("GPGKey"):
+            log(f"The source of {os.path.basename(path)} does not go through a cache: "
+                + ("it is not signed." if origin else "its address cannot be used for that."))
             continue
-        with tempfile.NamedTemporaryFile(suffix=".gpg") as keyfile:
-            try:
-                keyfile.write(base64.b64decode(key))
-            except ValueError:
-                log(f"{path}: GPGKey is not base64")
-                continue
-            keyfile.flush()
-            result = subprocess.run(["flatpak", "remote-add", "--system", "--if-not-exists",
-                                     f"--gpg-import={keyfile.name}", remote, url],
-                                    capture_output=True, text=True, env=FLATPAK_ENV)
-        if result.returncode == 0:
-            urls[remote] = url
-            log(f"Remote {remote} added from {os.path.basename(path)}.")
-        else:
-            log(f"Could not add the remote {remote}: {result.stderr.strip()}")
+        sources.setdefault(origin, values)
+    return sources
+
+
+def points_to(url, origin):
+    """True if a remote's URL is ORIGIN, or a cache's address of it."""
+    parts = urllib.parse.urlsplit(url)
+    return (url.rstrip("/") == origin.rstrip("/")
+            or parts.port == gc.CACHE_PORT and parts.path.strip("/") == gc.source_path(origin))
+
+
+def offers(cache, origin):
+    """True if the cache has this source of the school's list and reaches it."""
+    connection = http.client.HTTPSConnection(cache["address"], gc.CACHE_PORT, timeout=20,
+                                             context=gc.tls_context(cache["certificate"]))
+    try:
+        connection.request("HEAD", f"/{gc.source_path(origin)}/summary", headers={"User-Agent": "goldfish-os"})
+        return connection.getresponse().status == 200
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def add_remote(origin, values, urls):
+    """Add the remote of a .flatpakref with its signing key (as flatpak
+    install --from would). Returns its name, "" if that is left to Flatpak."""
+    runtimes = values.get("RuntimeRepo", "")
+    if runtimes and urllib.parse.urlsplit(runtimes).hostname not in ("dl.flathub.org", "flathub.org"):
+        return ""  # Flatpak itself adds that second source
+    remote = {o: r for r, o, _path in gc.SOURCES}.get(origin) or values.get("SuggestRemoteName", "")
+    if not REMOTE_NAME.fullmatch(remote) or remote in urls:
+        remote = gc.source_path(origin)
+    if remote in urls:
+        return ""
+    with tempfile.NamedTemporaryFile(suffix=".gpg") as keyfile:
+        try:
+            keyfile.write(base64.b64decode(values["GPGKey"]))
+        except ValueError:
+            log(f"The GPGKey of {origin} is not base64")
+            return ""
+        keyfile.flush()
+        result = subprocess.run(["flatpak", "remote-add", "--system", "--if-not-exists",
+                                 f"--gpg-import={keyfile.name}", remote, origin],
+                                capture_output=True, text=True, env=FLATPAK_ENV)
+    if result.returncode != 0:
+        log(f"Could not add the remote {remote}: {result.stderr.strip()}")
+        return ""
+    urls[remote] = origin
+    log(f"Remote {remote} added for {origin}.")
+    return remote
 
 
 def apps(ref_files=()):
@@ -384,16 +435,42 @@ def apps(ref_files=()):
             break
         log(f"Cache {cache['name']} does not answer.")
     urls = remote_urls()
-    if chosen:
-        add_remotes(ref_files, urls)
-    for remote, origin, path in gc.SOURCES:
-        if remote not in urls:
+    unsigned = unsigned_remotes()
+    listed = listed_sources(ref_files)
+    fixed = {origin: remote for remote, origin, _path in gc.SOURCES}
+
+    remotes = {remote: origin for origin, remote in fixed.items() if remote in urls}
+    direct = set()
+    for origin, values in listed.items():
+        if fixed.get(origin) in remotes:
             continue
-        url = f"https://{gc.host_port(chosen['address'])}/{path}/" if chosen else origin
+        if chosen and origin not in fixed and not offers(chosen, origin):
+            log(f"Cache {chosen['name']} does not have {origin}; loaded from there directly.")
+            direct.add(origin)
+        found = [r for r, url in urls.items() if points_to(url, origin)]
+        if not found and chosen and origin not in direct:
+            found = [add_remote(origin, values, urls)]
+        remotes.update({r: origin for r in found if r and r not in unsigned})
+    # Remotes of apps that left the list go back to their origin.
+    old_sources, old_remotes = gc.app_sources()
+    for remote, origin in old_remotes.items():
+        if remote not in remotes and points_to(urls.get(remote, ""), origin):
+            remotes[remote] = origin
+            direct.add(origin)
+
+    for remote, origin in remotes.items():
+        url = (f"https://{gc.host_port(chosen['address'])}/{gc.source_path(origin)}/"
+               if chosen and origin not in direct else origin)
         if urls[remote].rstrip("/") != url.rstrip("/"):
             subprocess.run(["flatpak", "remote-modify", "--system", f"--url={url}", remote],
                            check=False, env=FLATPAK_ENV)
         log(f"Remote {remote}: {url}")
+    sources = sorted(origin for origin in listed if origin not in fixed)
+    gc.write_text(gc.APP_SOURCES, json.dumps({"sources": sources, "remotes": remotes}, indent=1) + "\n")
+    if sources != old_sources and roles()["cache"] and os.path.exists(gc.CACHE_STATE + "/nginx.conf") \
+            and gc.write_configs():
+        log("The cache offers these sources of the app list: " + (", ".join(sources) or "none") + ".")
+        gc.systemctl("try-restart", "goldfish-cache-nginx.service")
     status(order, apps_source=chosen["name"] if chosen else "")
     return 0
 

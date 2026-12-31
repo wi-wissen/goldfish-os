@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_accounts as ga  # noqa: E402
+import goldfish_cache as caches  # noqa: E402
 import goldfish_classroom as gc  # noqa: E402
 import goldfish_server as gs  # noqa: E402
 
@@ -158,6 +159,13 @@ def cache(path):
         return s.makefile("rb").readline().decode().split(" ")[1]
 
 
+def cache_answers():
+    try:
+        return cache("/status") == "200"
+    except (OSError, IndexError):
+        return False
+
+
 check(cache("/status") == "200", "nginx answers on port 47111", run("podman", "logs", "goldfish-cache-nginx")[1])
 check(cache("/v2/") == "200", "zot answers behind it")
 check(cache(f"/extra-data/{'0' * 64}/x") in ("400", "403", "404"), "the fetcher of the service answers behind it")
@@ -165,6 +173,101 @@ status, text = run("podman", "exec", "goldfish-cache-nginx", "su", "-s", "/bin/s
                    "touch /var/cache/nginx/apps/t && rm /var/cache/nginx/apps/t && ! touch /usr/t 2>/dev/null")
 check(status == 0, "nginx's worker writes its cache and nothing else", text)
 check(run("podman", "exec", "goldfish-cache-nginx", "nginx", "-s", "reload")[0] == 0 and cache("/status") == "200", "nginx reloads")
+
+# --- An app source of the school's own, through the cache -------------------------------
+# A signed Flatpak repository on this machine. nginx has to trust its certificate.
+SOURCE = """
+set -eu
+mkdir -p /var/tmp/source/app/files /var/tmp/source/app/export /etc/containers/systemd/goldfish-cache-nginx.container.d
+cd /var/tmp/source
+export GNUPGHOME=$PWD/gpg
+mkdir -m 0700 gpg
+gpg --batch --quiet --passphrase '' --quick-gen-key test@example.org
+printf '[Application]\\nname=org.example.Own\\nruntime=org.example.Platform/x86_64/1\\n' > app/metadata
+head -c 300000 /dev/urandom > app/files/data
+flatpak build-export --gpg-sign=test@example.org --gpg-homedir=gpg repo app stable
+flatpak build-update-repo --gpg-sign=test@example.org --gpg-homedir=gpg repo
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=source -keyout key -out crt \\
+    -addext subjectAltName=DNS:127.0.0.1,IP:127.0.0.1 2> /dev/null
+cp crt /etc/pki/ca-trust/source/anchors/source.pem
+update-ca-trust
+printf '[Container]\\nVolume=/var/tmp/source/crt:/etc/ssl/certs/ca-certificates.crt:ro,z\\n' \\
+    > /etc/containers/systemd/goldfish-cache-nginx.container.d/test.conf
+systemctl daemon-reload
+for signed in yes no; do
+    printf '[Flatpak Ref]\\nName=org.example.Own\\nBranch=stable\\nUrl=https://127.0.0.1:8443/repo/\\n'
+    [ $signed = no ] || printf 'GPGKey=%s\\n' "$(gpg --export | base64 -w0)"
+done > both
+head -n 5 both > own.flatpakref
+sed 's|/repo/|/loose/|' both | tail -n 4 > loose.flatpakref
+"""
+SERVE = """
+import http.server, ssl
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/repo/moved"):
+            self.send_response(302); self.send_header("Location", "http://127.0.0.1:8443/repo/config"); self.end_headers()
+        elif self.path.startswith("/repo/away"):
+            self.send_response(302); self.send_header("Location", "https://127.0.0.1:8443/repo/config"); self.end_headers()
+        else:
+            super().do_GET()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 8443), Handler)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain("crt", "key")
+server.socket = context.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+"""
+
+
+def cache_client(*files):
+    return run("/usr/libexec/goldfish-server/goldfish-cache-client", "apps", *files)[1]
+
+
+def remote_url():
+    return dict(line.split()[:2] for line in run("flatpak", "remotes", "--system", "--columns=name,url")[1].splitlines()
+                if len(line.split()) > 1).get(own_path, "")
+
+
+def asked():
+    with open("/var/tmp/source/log", encoding="utf-8") as log:
+        return sum("GET /repo/objects/" in line or "GET /repo/deltas/" in line for line in log)
+
+
+def install_own():
+    # Without its runtime, and without starting it.
+    return run("flatpak", "install", "--system", "--noninteractive", "-y", "--no-deps", "--no-related", own_path, "org.example.Own")
+
+
+status, text = run("bash", "-c", SOURCE)
+check(status == 0, "a signed app source of the test", text)
+with open("/var/tmp/source/log", "w", encoding="utf-8") as log:
+    source = subprocess.Popen([sys.executable, "-c", SERVE], cwd="/var/tmp/source", stderr=log)
+own, loose = "/var/tmp/source/own.flatpakref", "/var/tmp/source/loose.flatpakref"
+own_path = caches.source_path("https://127.0.0.1:8443/repo/")
+check(cache(f"/{own_path}/summary") == "404", "the cache fetches nothing from a source that is not in the list")
+text = cache_client(own, loose)
+check(until(lambda: cache_answers() and cache(f"/{own_path}/summary") == "200", 60),
+      "a source in the app list of the cache is there right away", text + run("podman", "logs", "goldfish-cache-nginx")[1])
+check(cache(f"/{caches.source_path('https://127.0.0.1:8443/loose/')}/summary") == "404", "one without a signature is not", text)
+check(cache(f"/{own_path}/away") == "200" and cache(f"/{own_path}/moved") == "502", "a redirect leads only to https")
+certificate = caches.cache_certificate()
+known = {"name": "r12-01", "address": "r12-01", "room": "r12", "fingerprint": "0" * 64, "certificate": certificate}
+os.makedirs(gs.CLIENT_DIR, exist_ok=True)
+with open(caches.CACHES, "w", encoding="utf-8") as f:
+    json.dump({known["fingerprint"]: known}, f)
+caches.apply_trust([known], *caches.image_repository(), print)
+text = cache_client(own, loose)
+check(remote_url() == f"https://r12-01:47111/{own_path}/", "a device gets it as a remote through the cache", text)
+status, text = install_own()
+first = asked()
+check(status == 0 and first > 0, "Flatpak installs the app through the cache", text)
+run("flatpak", "uninstall", "--system", "--noninteractive", "-y", "org.example.Own")
+run("ostree", "prune", "--repo=/var/lib/flatpak/repo", "--refs-only")
+status, text = install_own()
+check(status == 0 and asked() == first, "the second time nothing but the list of apps comes from the source", f"{first} {asked()} {text}")
+text = cache_client()
+check(remote_url() == "https://127.0.0.1:8443/repo/", "a source that left the list is no longer switched", text)
+check(until(lambda: cache_answers() and cache(f"/{own_path}/summary") == "404", 60), "and the cache does not offer it any more", text)
+source.kill()
 
 # --- The wallpaper of a signed-in person ------------------------------------------------
 answer = lines("/run/goldfish-account-db.sock", {"command": "layout", "layout": None, "phase": "on"}, user="guest")[0]

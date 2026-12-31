@@ -1622,8 +1622,12 @@ page *Server* of Device setup) keeps the system image and the apps for the other
 typically one per room, with or without a school server. Switching it on pulls two
 containers, pinned by digest in the image ([versions](#school-server-optional)): zot, a
 pull-through cache of the image's registry, and nginx, which serves the cache on port 47111
-(HTTPS, private networks only) and caches Flathub and FlatPark (summary files are always
-fetched from the origin, everything else is kept). The data lies in
+(HTTPS, private networks only) and caches the app sources: Flathub, FlatPark and every other
+source in your school's app list (summary files are always fetched from the origin,
+everything else is kept). A source that does not sign its apps is the exception: every device
+loads from it directly, because only the connection to the source protects such an app.
+The cache knows a source from its own app list, so it needs the same `apps.json` as the
+other devices. The data lies in
 `/var/cache/goldfish-server/`; switching the role off stops the containers and keeps it.
 
 A device uses only caches it knows by their certificate fingerprint. In a school with a
@@ -1635,7 +1639,7 @@ server a device finds them by the key proof of `server.json`, or is paired with 
 setup. It uses the
 cache of its own room first, then the others, then the internet: bootc gets them as
 mirrors (`/etc/containers/registries.conf.d/50-goldfish-cache.conf`), and before each app
-installation and update `goldfish-apps` points the remotes `flathub` and `flatpark` to the
+installation and update `goldfish-apps` points the remotes of the app sources to the
 first cache that answers. Port 47111 has a certificate of its own that is no CA and is
 valid only for the cache's names and addresses. The device checks that (one certificate, no
 CA, TLS servers only, no other name), puts exactly that certificate
@@ -1644,7 +1648,7 @@ sources and the image go through a cache. Apps with Flatpak *extra-data* (files 
 downloads at installation from its publisher, such as FlatPark's Marmota Office and Concat from GitHub) get
 them through the cache too: the cache fetches each file once from its publisher and keeps
 it only if its size and SHA-256 match (it asks only the publishers of the apps in
-`config/flatpaks.list` and of the apps from Flathub and FlatPark that your school added and
+`config/flatpaks.list` and of the apps that your school added and
 that the cache device itself has or is installing); `goldfish-apps` puts it into Flatpak's local
 extra-data lookaside before the installation, and Flatpak checks it against the app's
 signed commit. Without a cache, or when the cache cannot give a file, the device

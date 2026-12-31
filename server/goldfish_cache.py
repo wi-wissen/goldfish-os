@@ -12,8 +12,11 @@ On the cache (root):
             the registry at each request, and keeps a tag while devices
             pulled it in the last 30 days (retention "pulledWithin")
     nginx   HTTPS on port 47111 (goldfish-cache-nginx.container): /v2/ to
-            zot, /flathub/ and /flatpark/ a proxy_cache of the app sources
-            (server/cache/nginx.conf)
+            zot, /flathub/, /flatpark/ and /source-ID/ a proxy_cache of the
+            app sources (server/cache/nginx.conf). /source-ID/ is another
+            source of an app in the school's list; ID stands for its address
+            (source_path), and only a source of the cache's own app list
+            has one, so no request can name an address
 
 Both are Podman containers (quadlets shipped in the image, pinned by digest
 in the image's containers.lock); their images are pulled when the role is
@@ -115,6 +118,12 @@ NGINX_UID = 101  # the user "nginx" of the nginx image: its workers write the ap
 # The app sources: remote name, origin URL, path on the cache.
 SOURCES = (("flathub", "https://dl.flathub.org/repo/", "flathub"),
            ("flatpark", "https://dl.flatpark.org/", "flatpark"))
+# The sources of the apps this device installs, world-readable: {"sources":
+# [origin] of the signed ones in the app list, "remotes": {remote: origin} of
+# the remotes that go through a cache} (goldfish-cache-client apps).
+APP_SOURCES = "/var/lib/goldfish/app-sources.json"
+# What may stand in nginx.conf as an origin.
+ORIGIN_RE = re.compile(r"https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?/[A-Za-z0-9._~/%+@-]*")
 # The registry and repository of the system image (IMAGE of school.env).
 DEFAULT_IMAGE = "ghcr.io/wi-wissen/goldfish-os"
 
@@ -159,6 +168,31 @@ def read_json(path, default=None):
             return json.load(f)
     except (OSError, ValueError):
         return default
+
+
+def clean_origin(url):
+    """The address of an app source as it is compared and written into
+    nginx.conf (https, with a slash at the end), or "" if it cannot go
+    through a cache."""
+    url = str(url or "").strip().rstrip("/") + "/"
+    return url if len(url) <= 500 and ORIGIN_RE.fullmatch(url) else ""
+
+
+def source_path(origin):
+    """The first part of the path of an app source on every cache."""
+    for _remote, known, path in SOURCES:
+        if origin == known:
+            return path
+    return "source-" + hashlib.sha256(origin.encode()).hexdigest()[:24]
+
+
+def app_sources():
+    """(origins of the school's list, {remote: origin}) of APP_SOURCES."""
+    data = read_json(APP_SOURCES, {})
+    data = data if isinstance(data, dict) else {}
+    origins, remotes = data.get("sources"), data.get("remotes")
+    return ([o for o in origins if isinstance(o, str) and o and o == clean_origin(o)] if isinstance(origins, list) else [],
+            {r: o for r, o in remotes.items() if isinstance(o, str)} if isinstance(remotes, dict) else {})
 
 
 def image_repository():
@@ -392,10 +426,11 @@ def write_configs(templates=TEMPLATES):
     with open(os.path.join(templates, "nginx.conf"), encoding="utf-8") as f:
         nginx = f.read()
     listen = f"listen {CACHE_PORT} ssl;" + (f"\n        listen [::]:{CACHE_PORT} ssl;" if ipv6_available() else "")
-    origins = {source: origin for source, origin, _path in SOURCES}
+    origins = {path: origin for _remote, origin, path in SOURCES}
+    origins.update((source_path(origin), origin) for origin in app_sources()[0])
     nginx = (nginx.replace("@RESOLVER@", resolver()).replace("@MAX_SIZE@", max_size())
-             .replace("@LISTEN@", listen).replace("@ORIGIN_FLATHUB@", origins["flathub"])
-             .replace("@ORIGIN_FLATPARK@", origins["flatpark"]))
+             .replace("@LISTEN@", listen)
+             .replace("@ORIGINS@", "\n".join(f'        {path} "{origin}";' for path, origin in origins.items())))
     registry, repository = image_repository()
     with open(os.path.join(templates, "zot.json"), encoding="utf-8") as f:
         zot = json.load(f)
