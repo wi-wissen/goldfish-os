@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # The first process of the test container: systemd, on the unified cgroup
 # hierarchy also where the host still has the old one.
+# A device keeps /etc, a container does not: settings a check left for the
+# next start.
+if [ -d /var/test-config ]; then
+    mkdir -p /etc/goldfish/config
+    cp /var/test-config/* /etc/goldfish/config/
+fi
 if [ "$(stat -f -c %T /sys/fs/cgroup)" != cgroup2fs ]; then
     umount -R /sys/fs/cgroup 2> /dev/null
     mount -t cgroup2 none /sys/fs/cgroup || exit 1

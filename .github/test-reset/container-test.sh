@@ -6,7 +6,7 @@
 # container with the same /var.
 #
 #   container-test.sh [IMAGE]      as root, with Docker (or DOCKER=podman);
-#                                  CHECKS=30 runs only checks/30*.sh
+#                                  CHECKS="[45]" runs only checks/4*.sh and 5*.sh
 #
 # Takes about two minutes. What it cannot show: SELinux (a container has no
 # policy of its own), GDM's screens and a real session of GNOME. For these

@@ -22,8 +22,8 @@ PAGE = {
                                      "Den Schulserver einstellen",
                                      "Set up the school server"),
                     "text": (
-                        "<p>Der Schulserver verteilt seine eigenen Einstellungen. Sie lassen sich in seiner <em>Geräte-Einrichtung</em> ändern oder dort auf der Seite <em>USB-Stick</em> von einem Stick übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen, Hintergrundbild, Stil und Akzentfarbe, Räume mit Druckern, Netzlaufwerke, der Schulschlüssel, das Admin-Passwort und ob die Geräte für einen neuen Tag neu starten.</p>",
-                        "<p>The school server distributes its own settings. Change them in its <em>Device setup</em>, or apply them there from a stick on the page <em>USB stick</em> (USB-Stick).</p>\n<p>It distributes Wi-Fi, apps, bookmarks, wallpaper, style and accent colour, rooms with printers, network drives, the school key, the admin password and whether the devices restart for a new day.</p>"),
+                        "<p>Der Schulserver verteilt seine eigenen Einstellungen. Sie lassen sich in seiner <em>Geräte-Einrichtung</em> ändern oder dort auf der Seite <em>USB-Stick</em> von einem Stick übernehmen.</p>\n<p>Verteilt werden WLAN, Apps, Lesezeichen, Hintergrundbild, Stil und Akzentfarbe, Räume mit Druckern, Netzlaufwerke, der Schulschlüssel, das Admin-Passwort, ob die Geräte für einen neuen Tag neu starten und ob sie <a href=\"../../config/desktop/\">vergessene Dateien</a> nach dem Abmelden ein paar Tage aufheben.</p>",
+                        "<p>The school server distributes its own settings. Change them in its <em>Device setup</em>, or apply them there from a stick on the page <em>USB stick</em> (USB-Stick).</p>\n<p>It distributes Wi-Fi, apps, bookmarks, wallpaper, style and accent colour, rooms with printers, network drives, the school key, the admin password, whether the devices restart for a new day and whether they keep <a href=\"../../config/desktop/\">forgotten files</a> for a few days after signing out.</p>"),
                 },
                 {
                     "id": "switch", "title": (

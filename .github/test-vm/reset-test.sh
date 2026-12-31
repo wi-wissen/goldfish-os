@@ -13,6 +13,9 @@
 #   check 35d a reset that fails locks only guest: the login screen says why,
 #             admin signs in; the next start unlocks it
 #   check 35e guest has no "switch user"
+#   check 35f with "keep_files" on, admin finds a file after Abmelden and one
+#             after a restart without it, guest cannot read them; a session
+#             that is too large is not kept, an old one is deleted
 
 rs_home=/var/home/guest
 rs_layers=/var/lib/goldfish/home
@@ -141,5 +144,46 @@ rs_failure_check() {
     pass "check 35d: the next start resets and unlocks guest"
 }
 run_check reset-failure rs_failure_check rs_failure_restore
+
+rs_keep_restore() {
+    vm_root "printf '%s' '{\"device\": {\"version\": 1, \"room\": \"$(vm_root "hostname" | sed 's/-.*//')\", \"number\": \"$(vm_root "hostname" | sed 's/.*-//')\", \"keep_files\": {\"keep\": \"off\"}}}' | /usr/libexec/goldfish/goldfish-apply-setup -; rm -rf /var/lib/goldfish/kept-files/*" || true
+}
+rs_keep_check() {
+    local kept=/var/lib/goldfish/kept-files name session
+    name=$(vm_root "hostname")
+    vm_root "printf '%s' '{\"device\": {\"version\": 1, \"room\": \"${name%-*}\", \"number\": \"${name##*-}\", \"keep_files\": {\"keep\": \"on\", \"session_mb\": 20}}}' | /usr/libexec/goldfish/goldfish-apply-setup -" ||
+        fail "the setting could not be applied"
+    lg_logout_guest
+    lg_click_text Gast reset-keep-click.png
+    lg_wait_session guest 60 || fail "guest could not sign in"
+    as_guest "grep -q aufgehoben ~/Downloads/0*" || fail "the note in Downloads does not say that files are kept"
+    as_guest "echo essay > ~/Downloads/essay.txt; echo secret > ~/.hidden"
+    lg_logout_guest
+    vm_root "for _ in \$(seq 30); do [ -n \"\$(ls ${kept})\" ] && break; sleep 1; done; ls -laRZ ${kept}" | tee "$artifacts/reset-kept.txt"
+    session=$(vm_root "ls ${kept}")
+    [[ $session =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}.*bis ]] || fail "no session was kept (reset-kept.txt)"
+    vm_root "runuser -u admin -- cat ~admin/'Aufgehobene Dateien'/'${session}'/Downloads/essay.txt" | grep -qx essay || fail "admin does not find the file"
+    vm_root "find ${kept} -name '.*'" | grep . && fail "hidden files were kept"
+
+    # Too large: nothing. Then a restart in the middle of a session.
+    lg_click_text Gast reset-keep-click-2.png
+    lg_wait_session guest 60 || fail "guest could not sign in"
+    as_guest "cat '${kept}/${session}/Downloads/essay.txt' || ls ${kept}" > /dev/null 2>&1 && fail "guest can read kept files"
+    as_guest "head -c 30000000 /dev/zero > ~/Downloads/large"
+    lg_logout_guest
+    lg_click_text Gast reset-keep-click-3.png
+    lg_wait_session guest 60 || fail "guest could not sign in"
+    as_guest "echo restart > ~/Downloads/restart.txt; sync"
+    vm_root "touch -d '15 days ago' '${kept}/${session}'"
+    reboot_vm
+    lg_wait_session guest 180 || fail "guest was not signed in after the restart"
+    vm_root "for _ in \$(seq 30); do find ${kept} -name restart.txt | grep -q . && break; sleep 1; done; ls -laR ${kept}" | tee "$artifacts/reset-kept-2.txt"
+    vm_root "find ${kept} -name restart.txt" | grep -q . || fail "the file of the session before the restart was not kept (reset-kept-2.txt)"
+    vm_root "find ${kept} -name large" | grep . && fail "a session over the limit was kept"
+    vm_root "test ! -e '${kept}/${session}'" || fail "a session older than 14 days was not deleted"
+    [ -z "$(rs_denials | tee "$artifacts/reset-denials-3.txt")" ] || fail "SELinux denied something (reset-denials-3.txt)"
+    pass "check 35f: admin finds a forgotten file after Abmelden and after a restart, guest cannot read it; a too large session is not kept, an old one is deleted (reset-kept.txt, reset-kept-2.txt)"
+}
+run_check reset-keep-files rs_keep_check rs_keep_restore
 
 monitor "device_del rs-tablet" || true

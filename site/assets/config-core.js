@@ -468,8 +468,31 @@ var GoldfishCore = (function () {
     }
   };
 
+  // "keep_files" of device.json and desktop.json; choices of "keep".
+  var KEEP_LIMITS = [["session_mb", 500, 1, 100000], ["days", 14, 1, 365], ["disk_percent", 10, 1, 50]];
+  function checkKeepFiles(c, obj, choices) {
+    if (!obj.has("keep_files") || !c.isType(["keep_files"], obj.get("keep_files"), "dict")) return;
+    var keep = obj.get("keep_files");
+    c.keys(["keep_files"], keep, ["keep"].concat(KEEP_LIMITS.map(function (l) { return l[0]; })), ["keep"]);
+    var choice = c.text(["keep_files"], keep, "keep");
+    if (choice !== null && choices.indexOf(choice) < 0) {
+      var names = choices.map(function (n) { return '"' + n + '"'; }), last = names.pop();
+      c.add(["keep_files", "keep"], '"keep" is ' + names.join(", ") + " or " + last + ', not "' + choice + '".',
+        '"keep" ist ' + names.join(", ") + " oder " + last + ', nicht "' + choice + '".');
+    }
+    KEEP_LIMITS.forEach(function (l) {
+      if (keep.has(l[0]) && c.isType(["keep_files", l[0]], keep.get(l[0]), "float")) {
+        var v = num(keep.get(l[0]));
+        if (!(v >= l[2] && v <= l[3]) || v !== Math.floor(v)) {
+          c.add(["keep_files", l[0]], '"' + l[0] + '" is a whole number from ' + l[2] + " to " + l[3] + ".",
+            '"' + l[0] + '" ist eine ganze Zahl von ' + l[2] + " bis " + l[3] + ".");
+        }
+      }
+    });
+  }
+
   function checkDevice(c, obj) {
-    c.keys([], obj, ["version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"], ["room", "number"]);
+    c.keys([], obj, ["version", "room", "number", "role", "login", "daily_restart", "keep_files", "cache", "server", "updates"], ["room", "number"]);
     ["cache", "server"].forEach(function (key) {
       if (obj.has(key)) c.isType([key], obj.get(key), "bool");
     });
@@ -488,6 +511,7 @@ var GoldfishCore = (function () {
       c.add(["daily_restart"], '"daily_restart" is "school", "on" or "off", not "' + daily + '".',
         '"daily_restart" ist "school", "on" oder "off", nicht "' + daily + '".');
     }
+    checkKeepFiles(c, obj, ["school", "on", "off"]);
     var updates = c.text([], obj, "updates");
     if (updates !== null && UPDATE_CHANNELS.indexOf(updates) < 0 && !matches(UPDATE_VERSION, updates)) {
       c.add(["updates"], '"updates" is "stable", "testing" or a version such as 2026.12.20.1, not "' + updates + '".',
@@ -750,7 +774,7 @@ var GoldfishCore = (function () {
   }
 
   function checkDesktop(c, obj) {
-    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"]);
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "keep_files", "account_name"]);
     if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
       obj.get("bookmarks").forEach(function (mark, index) {
         var path = ["bookmarks", index];
@@ -791,6 +815,7 @@ var GoldfishCore = (function () {
       c.add(["daily_restart"], '"daily_restart" is "on" or "off", not "' + daily + '".',
         '"daily_restart" ist "on" oder "off", nicht "' + daily + '".');
     }
+    checkKeepFiles(c, obj, ["on", "off"]);
     var shown = c.text([], obj, "account_name");
     if (shown !== null && !ACCOUNT_NAME.test(shown)) {
       c.add(["account_name"], '"account_name" is a name of 1 to 40 characters without : , & and without spaces at the start or end.',

@@ -39,11 +39,12 @@ install -d -m 0755 /usr/share/goldfish/home-template
 install_tree /ctx/config/home-template /usr/share/goldfish/home-template
 find /usr/share/goldfish/home-template -name .gitkeep -delete
 # The note in Downloads of guest, one directory per language (see
-# goldfish-home-folders); every language needs its name and both texts.
+# goldfish-home-folders); every language needs its name, both texts and the
+# paragraph for devices that keep files.
 rm -rf /usr/share/goldfish/downloads-note
 install_tree /ctx/config/downloads-note /usr/share/goldfish/downloads-note
 for dir in /usr/share/goldfish/downloads-note/*/; do
-    for file in name with-netdrives.txt without-netdrives.txt; do
+    for file in name with-netdrives.txt without-netdrives.txt kept.txt; do
         [ -s "${dir}${file}" ] || { echo "config/downloads-note/$(basename "$dir")/${file} is missing or empty" >&2; exit 1; }
     done
 done
@@ -100,6 +101,7 @@ systemctl enable \
     goldfish-update-check.timer \
     goldfish-update.timer \
     goldfish-day.timer \
+    goldfish-home-cleanup.timer \
     goldfish-day-sleep.service \
     goldfish-check-now.socket \
     goldfish-account-db.socket

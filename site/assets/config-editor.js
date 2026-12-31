@@ -103,6 +103,11 @@ var GoldfishEditor = (function () {
       dailyRestart: "Restart for a new day", dailySchool: "As the school says (desktop.json, off without it)", dailyOn: "On", dailyOff: "Off",
       accountName: "Name of the shared account", accountNameHint: "Shown on the login screen, for example School or Library. Empty: Guest, in the language of the system.",
       schoolDaily: "Restart devices for a new day",
+      keepFiles: "Keep files after signing out", keepFilesSchool: "Keep files after signing out on all devices",
+      keepFilesHint: "Files saved only on the device, for a few days. Without browser data and hidden files. In the account admin they are in the folder Kept files.",
+      keep_session_mb: "Megabytes per session", keep_session_mbHint: "If it is more, nothing of this session is kept. Without a value: 500.",
+      keep_days: "Days", keep_daysHint: "Then they are deleted. Without a value: 14.",
+      keep_disk_percent: "Percent of the disk", keep_disk_percentHint: "For all sessions together; the oldest goes first. Without a value: 10.",
       dailyRestartHint: "A device that was used and stayed on or asleep over night restarts as soon as nobody uses it. Files saved only on the device are gone then.",
       classroomNote: "The school key lets the app Classroom (Klassenraum) view, control, lock and switch the devices of a room. Generate it once and put the same classroom.json on every stick of the school. It holds a secret key: keep the stick in a safe place.",
       generateKey: "Generate key", replaceKey: "Replace the school key? Devices installed with the old key cannot be reached with the new one until they read it from a stick.",
@@ -195,6 +200,11 @@ var GoldfishEditor = (function () {
       dailyRestart: "Für einen neuen Tag neu starten", dailySchool: "Wie die Schule vorgibt (desktop.json, sonst aus)", dailyOn: "Ein", dailyOff: "Aus",
       accountName: "Name des gemeinsamen Kontos", accountNameHint: "Steht auf dem Anmeldebildschirm, zum Beispiel Schule oder Bibliothek. Leer: Gast, in der Sprache des Systems.",
       schoolDaily: "Geräte für einen neuen Tag neu starten",
+      keepFiles: "Dateien nach dem Abmelden aufheben", keepFilesSchool: "Dateien nach dem Abmelden auf allen Geräten aufheben",
+      keepFilesHint: "Nur auf dem Gerät gespeicherte Dateien, für ein paar Tage. Ohne Browserdaten und versteckte Dateien. Im Konto admin liegen sie im Ordner „Aufgehobene Dateien“.",
+      keep_session_mb: "Megabyte je Sitzung", keep_session_mbHint: "Ist es mehr, wird von dieser Sitzung nichts aufgehoben. Ohne Angabe: 500.",
+      keep_days: "Tage", keep_daysHint: "Danach werden sie gelöscht. Ohne Angabe: 14.",
+      keep_disk_percent: "Prozent der Festplatte", keep_disk_percentHint: "Für alle Sitzungen zusammen, die älteste fällt zuerst weg. Ohne Angabe: 10.",
       dailyRestartHint: "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.",
       classroomNote: "Mit dem Schulschlüssel zeigt, steuert, sperrt und schaltet die App Klassenraum die Geräte eines Raums. Einmal erzeugen und dieselbe classroom.json auf jeden Stick der Schule legen. Sie enthält einen geheimen Schlüssel: den Stick sicher aufbewahren.",
       generateKey: "Schlüssel erzeugen", replaceKey: "Den Schulschlüssel ersetzen? Geräte mit dem alten Schlüssel sind mit dem neuen erst erreichbar, wenn sie ihn vom Stick eingelesen haben.",
@@ -246,11 +256,11 @@ var GoldfishEditor = (function () {
   var ORDER = {
     network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
     admin: ["version", "password"],
-    device: ["version", "room", "number", "role", "login", "daily_restart", "updates"], classroom: ["version", "private_key"],
+    device: ["version", "room", "number", "role", "login", "daily_restart", "keep_files", "updates"], classroom: ["version", "private_key"],
     server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
-    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"], pointer: ["touchpad_speed", "mouse_speed"],
-    appearance: ["style", "accent", "wallpaper"],
+    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "keep_files", "account_name"], pointer: ["touchpad_speed", "mouse_speed"],
+    appearance: ["style", "accent", "wallpaper"], keep_files: ["keep", "session_mb", "days", "disk_percent"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
     service: ["name", "domain", "drives"], drive: ["name", "url", "personal"], netdrives: ["version", "services"]
   };
@@ -429,6 +439,39 @@ var GoldfishEditor = (function () {
       return select;
     }
 
+    // Keeping files of the shared account, with its limits while it is on.
+    // "school", the device's default, leaves the key out.
+    function keepFiles(topic, m, school) {
+      var keep = m.get("keep_files");
+      if (m.has("keep_files") && !isMap(keep)) return wrongPart(topic, function () { m.delete("keep_files"); });
+      var current = isMap(keep) ? keep.get("keep") : undefined, parts = [];
+      function choose(value) {
+        if (value === "school") m.delete("keep_files");
+        else {
+          if (!isMap(keep)) C.put(m, "keep_files", keep = new Map(), ORDER[topic]);
+          C.put(keep, "keep", value, ORDER.keep_files);
+        }
+        restructure(topic);
+      }
+      if (school) parts.push(check(t("keepFilesSchool"), current === "on", function (on) { choose(on ? "on" : "off"); }),
+        el("p", { cls: "ge-note", text: t("keepFilesHint") }));
+      else {
+        var options = [["school", t("dailySchool")], ["on", t("dailyOn")], ["off", t("dailyOff")]];
+        if (typeof current === "string" && !options.some(function (o) { return o[0] === current; })) options.push([current, current]);
+        var select = el("select", { kids: options.map(function (o) { return el("option", { value: o[0], text: o[1] }); }) });
+        select.value = typeof current === "string" ? current : "school";
+        select.addEventListener("change", function () { choose(select.value); });
+        parts.push(field(t("keepFiles"), select, t("keepFilesHint")));
+      }
+      if (current === "on") {
+        parts.push(el("div", { cls: "grid", kids: ORDER.keep_files.slice(1).map(function (key) {
+          return field(t("keep_" + key), text(topic, keep, key, { order: ORDER.keep_files, inputmode: "numeric", emptyDeletes: true,
+            parse: function (value) { return /^\s*\d{1,9}\s*$/.test(value) ? Number(value) : value; } }), t("keep_" + key + "Hint"));
+        }) }));
+      }
+      return el("div", { kids: parts });
+    }
+
     FORMS.device = function (topic, m) {
       return [el("p", { cls: "ge-note", text: t("deviceNote") }),
         el("div", { cls: "grid", kids: [
@@ -449,6 +492,7 @@ var GoldfishEditor = (function () {
         }),
         el("p", { cls: "ge-note", text: t("loginScreenHint") }),
         field(t("dailyRestart"), dailyRestart(topic, m), t("dailyRestartHint")),
+        keepFiles(topic, m, false),
         field(t("updates"), text(topic, m, "updates", { emptyDeletes: true, order: ORDER.device }), t("updatesHint"))];
     };
 
@@ -647,7 +691,8 @@ var GoldfishEditor = (function () {
           else if (m.has("daily_restart")) m.set("daily_restart", "off");
           changed(topic);
         }),
-        el("p", { cls: "ge-note", text: t("dailyRestartHint") })];
+        el("p", { cls: "ge-note", text: t("dailyRestartHint") }),
+        keepFiles(topic, m, true)];
     };
 
     function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }

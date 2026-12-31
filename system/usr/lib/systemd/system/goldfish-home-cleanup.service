@@ -1,12 +1,15 @@
 # Deletes the old homes of the shared account in the background, started by
-# goldfish-reset-home, which only takes them away. What cannot be deleted is
-# tried again after the next reset.
+# goldfish-reset-home, which only takes them away, and keeps the files of the
+# last session where the school switched that on. What cannot be deleted is
+# tried again the next time.
 [Unit]
 Description=Delete old homes of the shared account
 ConditionPathExists=/var/lib/goldfish/home/old
+# Every sign-out starts it, however quickly they follow each other.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/find /var/lib/goldfish/home/old -xdev -mindepth 1 -delete
+ExecStart=/usr/libexec/goldfish/goldfish-home-cleanup
 Nice=19
 IOSchedulingClass=idle

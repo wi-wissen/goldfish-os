@@ -31,7 +31,8 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   screen is `account_name` in `desktop.json`. Installed devices rename it at the first start.
   Not run in a VM yet.
 - The shared account is also reset when it signs out, with OverlayFS and without a restart
-  (31 December 2026). Proven in a container (`.github/test-reset/container-test.sh`, run it
+  (31 December 2026); on request it keeps forgotten files for a while (`keep_files`, off by
+  default). Proven in a container (`.github/test-reset/container-test.sh`, run it
   after every change to the reset); the VM test `reset-only.sh` (SELinux, GDM, Firefox and
   the Flatpak apps on the layer) has not run yet.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).

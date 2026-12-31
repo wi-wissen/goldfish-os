@@ -1,0 +1,307 @@
+#!/usr/bin/python3
+"""Deletes the old homes of the shared account in the background, and keeps
+the files somebody saved only there, if the school switched that on
+("keep_files" of device.json or desktop.json, off by default). Run as root.
+
+    goldfish-home-cleanup              goldfish-home-cleanup.service, started
+                                       by goldfish-reset-home and once a day
+    goldfish-home-cleanup --new-home DIR
+                                       goldfish-reset-home has prepared the
+                                       layer DIR for the next session
+
+A reset renames the layer of the last session away (see goldfish-reset-home)
+to /var/lib/goldfish/home/old/<name>/current, with the files of the session
+in files/, and next to it, written by goldfish-reset-home:
+
+    keep          the session was told that its files are kept (the note in
+                  Downloads); the files prepared for it, with their checksums
+    start, end    when it signed in and out (seconds since 1970); without
+                  "end" (power cut) the time of its newest file counts
+
+Kept is what a person sees in Files: regular files in Downloads and elsewhere
+in the home. Not kept: everything whose name, or the name of a folder above
+it, starts with a dot (the browser's profile with its history and passwords,
+the apps' data), links, and the prepared files that did not change.
+
+    /var/lib/goldfish/kept-files/      root, readable for READERS only
+        2026-12-30 10.42 bis 11.25/    one session
+
+Three limits: a session with more than "session_mb" is not kept at all; a
+session goes after "days"; all of them together use at most "disk_percent" of
+the disk, the oldest goes first. They never use the last FREE_BYTES of it.
+Switched off, nothing new is kept, and what is there goes after its time.
+"""
+
+import datetime
+import errno
+import grp
+import hashlib
+import json
+import os
+import pwd
+import shutil
+import stat
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
+
+OLD = "/var/lib/goldfish/home/old"
+KEPT = "/var/lib/goldfish/kept-files"
+# The only place that says who may read kept files besides root: the group of
+# this account. It gets a link to them in its home.
+READERS = "admin"
+LINK_NAMES = {"de": "Aufgehobene Dateien", "en": "Kept files"}
+FREE_BYTES = 1000 ** 3
+MB = 1000 ** 2
+
+
+def german():
+    return config.default_account_name() == "Gast"
+
+
+# --- What a session leaves ------------------------------------------------------------
+
+def visible_files(root):
+    """(path relative to ROOT, os.stat_result) of the regular files a person
+    sees. Nothing of the account runs any more, but it chose the names and
+    links: links are never followed."""
+    for directory, folders, names in os.walk(root):
+        folders[:] = sorted(f for f in folders if not f.startswith("."))
+        for name in sorted(names):
+            path = os.path.join(directory, name)
+            if name.startswith("."):
+                continue
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                yield os.path.relpath(path, root), info
+
+
+def size_of(info):
+    """What a file counts: its size, or what it uses on the disk if that is
+    more; at least one block, so that empty files count too."""
+    return max(info.st_size, info.st_blocks * 512, 4096)
+
+
+def checksum(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def new_home(layer):
+    if not config.keep_files()["keep"]:
+        return
+    root = os.path.join(layer, "files")
+    prepared = {path: checksum(os.path.join(root, path)) for path, _info in visible_files(root)}
+    with open(os.path.join(layer, "keep"), "w", encoding="utf-8") as f:
+        json.dump(prepared, f)
+
+
+# --- Keeping --------------------------------------------------------------------------
+
+def read_time(path):
+    try:
+        with open(path, encoding="ascii") as f:
+            return int(f.read())
+    except (OSError, ValueError):
+        return None
+
+
+def session_name(start, end):
+    """"2026-12-30 10.42 bis 11.25"; with the day of the end if it is another."""
+    first, last = (datetime.datetime.fromtimestamp(t) for t in (start, end))
+    until = last.strftime("%H.%M" if first.date() == last.date() else "%Y-%m-%d %H.%M")
+    return f"{first.strftime('%Y-%m-%d %H.%M')} {'bis' if german() else 'to'} {until}"
+
+
+def readers_gid():
+    try:
+        return grp.getgrnam(READERS).gr_gid
+    except KeyError:
+        return 0
+
+
+def protect(path, mode, gid):
+    """Root's, readable for READERS, without the access lists and marks the
+    account may have set."""
+    for name in os.listxattr(path, follow_symlinks=False):
+        if name != "security.selinux":
+            try:
+                os.removexattr(path, name, follow_symlinks=False)
+            except OSError as error:
+                # XFS lists an access list twice; it is gone after the first.
+                if error.errno != errno.ENODATA:
+                    raise
+    os.chown(path, 0, gid, follow_symlinks=False)
+    os.chmod(path, mode)
+
+
+def keep_session(layer, limits):
+    """Moves the visible files of LAYER to KEPT. An interrupted run goes on
+    where it was: the files are collected in the layer first and appear in
+    KEPT in one step."""
+    try:
+        with open(os.path.join(layer, "keep"), encoding="utf-8") as f:
+            prepared = json.load(f)
+    except (OSError, ValueError):
+        return
+    start = read_time(os.path.join(layer, "start"))
+    if start is None:
+        return      # nobody signed in
+    root, collected = os.path.join(layer, "files"), os.path.join(layer, "collected")
+    limit = limits["session_mb"] * MB
+    size, newest, files = 0, start, []
+    if os.path.isdir(collected):
+        for _path, info in visible_files(collected):
+            size += size_of(info)
+            newest = max(newest, info.st_mtime)
+    for path, info in visible_files(root):
+        if path in prepared and info.st_size < MB and checksum(os.path.join(root, path)) == prepared[path]:
+            continue
+        size += size_of(info)
+        newest = max(newest, info.st_mtime)
+        files.append(path)
+        if size > limit:
+            print(f"A session with more than {limits['session_mb']} MB is not kept.")
+            return
+    if not size:
+        return
+    now = datetime.datetime.now().timestamp()
+    end = read_time(os.path.join(layer, "end"))
+    if end is None:
+        end = min(newest, now)
+    end = max(start, end)
+    gid = readers_gid()
+    os.makedirs(collected, exist_ok=True)
+    lost = 0
+    for path in files:
+        target = os.path.join(collected, path)
+        try:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            os.rename(os.path.join(root, path), target)
+        except OSError:
+            lost += 1       # a path that is too long
+    for directory, _folders, names in os.walk(collected):
+        for name in names:
+            protect(os.path.join(directory, name), 0o640, gid)
+        protect(directory, 0o750, gid)
+    kept_directory(gid)
+    name = target = session_name(start, end)
+    number = 1
+    while os.path.lexists(os.path.join(KEPT, target)):
+        number += 1
+        target = f"{name} ({number})"
+    # The age counts from here (see expire).
+    os.utime(collected, (end, end))
+    os.rename(collected, os.path.join(KEPT, target))
+    print(f"Kept {len(files) - lost} file(s) of a session, {size // MB} MB."
+          + (f" {lost} could not be kept." if lost else ""))
+
+
+def kept_directory(gid):
+    os.makedirs(KEPT, mode=0o750, exist_ok=True)
+    os.chown(KEPT, 0, gid)
+    os.chmod(KEPT, 0o750)
+
+
+# --- Limits ---------------------------------------------------------------------------
+
+def expire(limits):
+    """Deletes what is too old, then the oldest until the rest fits."""
+    if not os.path.isdir(KEPT):
+        return
+    now = datetime.datetime.now().timestamp()
+    sessions = []
+    for name in os.listdir(KEPT):
+        path = os.path.join(KEPT, name)
+        ended = os.lstat(path).st_mtime
+        if ended > now:     # the clock was wrong
+            os.utime(path, (now, now))
+            ended = now
+        sessions.append((ended, name, sum(size_of(info) for _path, info in visible_files(path))))
+    sessions.sort()
+    disk = os.statvfs(KEPT)
+    allowed = disk.f_blocks * disk.f_frsize * limits["disk_percent"] // 100
+    total = sum(size for _ended, _name, size in sessions)
+    for ended, name, size in sessions:
+        disk = os.statvfs(KEPT)
+        if now - ended > limits["days"] * 86400:
+            why = f"older than {limits['days']} days"
+        elif total > allowed:
+            why = f"all together use more than {limits['disk_percent']} % of the disk"
+        elif disk.f_bavail * disk.f_frsize < FREE_BYTES:
+            why = "the disk is almost full"
+        else:
+            continue
+        shutil.rmtree(os.path.join(KEPT, name))
+        total -= size
+        print(f"Deleted the kept files of {name}: {why}.")
+
+
+def link_for_readers(keeping):
+    """A link to the kept files in the home of READERS, made as that account."""
+    try:
+        account = pwd.getpwnam(READERS)
+    except KeyError:
+        return
+    path = os.path.join(account.pw_dir, LINK_NAMES["de" if german() else "en"])
+    wanted = keeping or (os.path.isdir(KEPT) and bool(os.listdir(KEPT)))
+    code = ("import os, sys\n"
+            "path, target, wanted = sys.argv[1:]\n"
+            "if wanted == 'yes' and not os.path.lexists(path):\n"
+            "    os.symlink(target, path)\n"
+            "elif wanted == 'no' and os.path.islink(path) and os.readlink(path) == target:\n"
+            "    os.unlink(path)\n")
+    subprocess.run(["/usr/bin/python3", "-I", "-c", code, path, KEPT, "yes" if wanted else "no"], cwd="/",
+                   user=account.pw_uid, group=account.pw_gid, extra_groups=[], check=False, timeout=30)
+
+
+def old_layers():
+    try:
+        return sorted(os.listdir(OLD))
+    except FileNotFoundError:
+        return []
+
+
+def main(args):
+    if len(args) == 2 and args[0] == "--new-home":
+        new_home(args[1])
+        return 0
+    if args:
+        print(__doc__, file=sys.stderr)
+        return 2
+    settings = config.keep_files()
+    result = 0
+    # Another reset may add a layer meanwhile, and starting this service
+    # again while it runs does nothing: look again until there is none.
+    done = set()
+    while layers := [name for name in old_layers() if name not in done]:
+        done.update(layers)
+        for name in layers:
+            layer = os.path.join(OLD, name, "current")
+            if settings["keep"] and os.path.isdir(os.path.join(layer, "files")):
+                try:
+                    keep_session(layer, settings)
+                except OSError as error:
+                    # Deleted all the same: the next session needs the room.
+                    print(f"Files could not be kept: {error.strerror}", file=sys.stderr)
+                    result = 1
+            # find copes with any depth of folders.
+            result = subprocess.run(["/usr/bin/find", os.path.join(OLD, name), "-xdev", "-delete"],
+                                    check=False).returncode or result
+    if settings["keep"]:
+        kept_directory(readers_gid())
+    expire(settings)
+    link_for_readers(settings["keep"])
+    return result
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

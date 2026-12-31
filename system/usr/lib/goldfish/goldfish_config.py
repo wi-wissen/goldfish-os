@@ -80,6 +80,11 @@ LOGINS = ("automatic", "screen")
 # it out), device.json the device's own; "school" (default) follows the school.
 SCHOOL_DAILY_RESTARTS = ("on", "off")
 DAILY_RESTARTS = ("school", "on", "off")
+# "keep_files": whether files saved only in the shared account are kept for a
+# while after its reset (goldfish-home-cleanup). Like "daily_restart",
+# desktop.json holds the school's value and device.json the device's own. The
+# limits: name, default, smallest and largest value.
+KEEP_LIMITS = (("session_mb", 500, 1, 100000), ("days", 14, 1, 365), ("disk_percent", 10, 1, 50))
 # device.json "updates": the update channel, or a fixed version (its version
 # tag); see goldfish_update.py.
 UPDATE_CHANNELS = ("stable", "testing")
@@ -367,8 +372,26 @@ class Checker:
                      f"Version {obj['version']!r} kennt dieses System nicht (es kennt Version {VERSION}).")
 
 
+def check_keep_files(c, obj, choices):
+    """"keep_files" of device.json and desktop.json; CHOICES of "keep"."""
+    if "keep_files" not in obj or not c.is_type(("keep_files",), obj["keep_files"], dict):
+        return
+    keep = obj["keep_files"]
+    c.keys(("keep_files",), keep, ("keep",) + tuple(limit[0] for limit in KEEP_LIMITS), ("keep",))
+    choice = c.text(("keep_files",), keep, "keep")
+    if choice is not None and choice not in choices:
+        names = [f"\"{name}\"" for name in choices]
+        c.add(("keep_files", "keep"), f"\"keep\" is {', '.join(names[:-1])} or {names[-1]}, not \"{choice}\".",
+              f"\"keep\" ist {', '.join(names[:-1])} oder {names[-1]}, nicht \"{choice}\".")
+    for key, _default, low, high in KEEP_LIMITS:
+        if key in keep and c.is_type(("keep_files", key), keep[key], float):
+            if not low <= keep[key] <= high or keep[key] != int(keep[key]):
+                c.add(("keep_files", key), f"\"{key}\" is a whole number from {low} to {high}.",
+                      f"\"{key}\" ist eine ganze Zahl von {low} bis {high}.")
+
+
 def check_device(c, obj):
-    c.keys((), obj, ("version", "room", "number", "role", "login", "daily_restart", "cache", "server", "updates"), ("room", "number"))
+    c.keys((), obj, ("version", "room", "number", "role", "login", "daily_restart", "keep_files", "cache", "server", "updates"), ("room", "number"))
     for key in ("cache", "server"):
         if key in obj:
             c.is_type((key,), obj[key], bool)
@@ -384,6 +407,7 @@ def check_device(c, obj):
     if daily is not None and daily not in DAILY_RESTARTS:
         c.add(("daily_restart",), f"\"daily_restart\" is \"school\", \"on\" or \"off\", not \"{daily}\".",
               f"\"daily_restart\" ist \"school\", \"on\" oder \"off\", nicht \"{daily}\".")
+    check_keep_files(c, obj, DAILY_RESTARTS)
     updates = c.text((), obj, "updates")
     if updates is not None and updates not in UPDATE_CHANNELS and not UPDATE_VERSION.match(updates):
         c.add(("updates",), f"\"updates\" is \"stable\", \"testing\" or a version such as 2026.12.20.1, "
@@ -489,7 +513,7 @@ def check_wallpaper_file(c, name, package_dir):
 
 
 def check_desktop(c, obj, package_dir=None):
-    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"))
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "keep_files", "account_name"))
     if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
         for index, mark in enumerate(obj["bookmarks"]):
             path = ("bookmarks", index)
@@ -524,6 +548,7 @@ def check_desktop(c, obj, package_dir=None):
     if daily is not None and daily not in SCHOOL_DAILY_RESTARTS:
         c.add(("daily_restart",), f"\"daily_restart\" is \"on\" or \"off\", not \"{daily}\".",
               f"\"daily_restart\" ist \"on\" oder \"off\", nicht \"{daily}\".")
+    check_keep_files(c, obj, SCHOOL_DAILY_RESTARTS)
     shown = c.text((), obj, "account_name")
     if shown is not None and not ACCOUNT_NAME.match(shown):
         c.add(("account_name",), "\"account_name\" is a name of 1 to 40 characters without : , & and without "
@@ -1029,6 +1054,37 @@ def device_daily_restart(config_dir=CONFIG_DIR):
     earlier day (goldfish-day)."""
     own = (load_applied("device", config_dir) or {}).get("daily_restart")
     return own == "on" if own in ("on", "off") else school_daily_restart(config_dir)
+
+
+def keep_files_values(value):
+    """An object "keep_files" as {"keep": bool, and every limit}, with the
+    defaults for what it does not say."""
+    value = value if isinstance(value, dict) else {}
+    result = {"keep": value.get("keep") == "on"}
+    for key, default, low, high in KEEP_LIMITS:
+        number = value.get(key)
+        valid = isinstance(number, (int, float)) and not isinstance(number, bool) and low <= number <= high
+        result[key] = int(number) if valid else default
+    return result
+
+
+def own_keep_files(config_dir=CONFIG_DIR):
+    """What the device's own "keep_files" chooses: "school" (default), "on" or "off"."""
+    own = (load_applied("device", config_dir) or {}).get("keep_files")
+    choice = own.get("keep") if isinstance(own, dict) else None
+    return choice if choice in ("on", "off") else "school"
+
+
+def school_keep_files(config_dir=CONFIG_DIR):
+    return keep_files_values((load_applied("desktop", config_dir) or {}).get("keep_files"))
+
+
+def keep_files(config_dir=CONFIG_DIR):
+    """Whether files of the shared account are kept, and the limits: the
+    device's own setting, otherwise the school's, otherwise off."""
+    if own_keep_files(config_dir) == "school":
+        return school_keep_files(config_dir)
+    return keep_files_values((load_applied("device", config_dir) or {}).get("keep_files"))
 
 
 def device_layout(config_dir=CONFIG_DIR):

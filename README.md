@@ -118,7 +118,8 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   gets a fresh home folder, its programs end, and what it changed elsewhere (Wi-Fi networks it joined, paired Bluetooth
   devices, the power mode, print jobs still waiting, radios switched off) is put back.
   Files that must be kept belong on a USB stick or in the school's cloud. The device does
-  not restart for it: after *Abmelden* the login screen appears.
+  not restart for it: after *Abmelden* the login screen appears. On request a device keeps
+  forgotten files for a few days ([Forgotten files](#forgotten-files)).
 - **Sign out before you type a password.** If somebody else was at the device before you,
   sign out first (*Abmelden* in the start menu), then sign in to *Meine Dateien* or open
   *Device setup*. The login screen after it is the real one, and no program of the user
@@ -885,6 +886,32 @@ until they have updated. `goldfish-day` looks every five minutes and after wakin
 - **After a night asleep** the cover, a plain surface without a text, drawn before the device sleeps, stays until the
   restart; on the same day it goes at once. If the service or the extension fails, the
   session is shown: an error must not cost anybody's work of today.
+
+## Forgotten files
+
+What somebody saved only in the shared account is gone after signing out. With
+`"keep_files": {"keep": "on"}` the device keeps it for a while. It is off by default. The
+school sets it in [desktop.json](#desktopjson) (*Device setup* of the school server, page
+*Server*, *Dateien nach dem Abmelden aufheben*), a device can have its own setting in
+[device.json](#devicejson) (page *Gerät*). It applies from the next session on, and the note
+in *Downloads* says so.
+
+- **What.** The files in *Downloads* and other visible files in the home folder, also after
+  a restart or a power cut without a sign-out. Not the browser's data, hidden files and
+  folders, links, and the note itself.
+- **Where.** `/var/lib/goldfish/kept-files/`, one folder per session, named after its begin
+  and end: `2026-12-30 10.42 bis 11.25`. `root` and `admin` can read it, `guest` cannot. In
+  the account `admin` the link *Aufgehobene Dateien* in the home folder leads there. `guest`
+  is a shared account, so look for the device and the time, not for a name.
+- **Limits.** A session with more than `session_mb` megabytes (500) is not kept at all;
+  only the files that would be kept count. After `days` (14) the files are deleted. All
+  sessions together use at most `disk_percent` (10) percent of the disk, the oldest goes
+  first; when the disk is almost full, too.
+- **Switched off** again, nothing new is kept, and what is there goes after its time.
+- The disk is not encrypted: whoever takes it out can read these files.
+
+`goldfish-home-cleanup` does this in the background after every reset and once a day; its
+constant `READERS` is the one place that says which account may read the files.
 - **Teacher PCs** follow the same rules: they use the same account.
 
 The VM test (`.github/test-vm/day-test.sh`) sleeps for real (S3) and passes midnight. It
@@ -1137,6 +1164,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
 | `login` | text | what the device shows at the start: `"automatic"` signs `guest` in automatically, `"screen"` shows the login screen (a click on the shared account signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
 | `daily_restart` | text | whether the device restarts for a new day: `"on"`, `"off"`, or `"school"` for what [desktop.json](#desktopjson) says (*Für einen neuen Tag neu starten* in Device setup; see [The day of the session](#the-day-of-the-session)) | `"school"` |
+| `keep_files` | object | the same as in [desktop.json](#desktopjson) for this device; `"keep": "school"` follows what desktop.json says (*Dateien nach dem Abmelden aufheben* in Device setup; see [Forgotten files](#forgotten-files)) | `{"keep": "school"}` |
 | `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"`; from the stick of a pre-release `"testing"` |
 
 <!-- example: device.json -->
@@ -1243,6 +1271,7 @@ For schools, explained step by step: [goldfish-os.de/config/desktop/](https://go
 | `appearance.accent` | text | `"blue"`, `"teal"`, `"green"`, `"yellow"`, `"orange"`, `"red"`, `"pink"`, `"purple"` or `"slate"` | `"blue"` |
 | `appearance.wallpaper` | text | a picture of the selection in the image: its file name in `config/wallpapers/` without `.jpg` | the image's wallpaper |
 | `daily_restart` | text | `"on"` or `"off"`: the devices restart for a new day; `daily_restart` of [device.json](#devicejson) wins (see [The day of the session](#the-day-of-the-session)) | `"off"` |
+| `keep_files` | object | whether files saved only in the shared account are kept for a while: `keep` (`"on"` or `"off"`) and the limits `session_mb` (500), `days` (14) and `disk_percent` (10); `keep_files` of [device.json](#devicejson) wins (see [Forgotten files](#forgotten-files)) | `{"keep": "off"}` |
 | `account_name` | text | the name of the shared account on the login screen, for example `"Schule"` or `"Bibliothek"`: 1 to 40 characters without `:`, `,` and `&`; the account itself is always `guest` | *Gast* on a German system, otherwise *Guest* |
 
 The pointer speeds, style and accent colour apply to the shared account from its next login,

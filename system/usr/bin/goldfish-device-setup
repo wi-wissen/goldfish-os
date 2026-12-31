@@ -104,7 +104,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, GLib, GObject, Gtk  # noqa: E402
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
@@ -379,6 +379,18 @@ DAILY_RESTART_TEXT = tr("A device that was used and stayed on or asleep over nig
                         "Files saved only on the device are gone then.",
                         "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es "
                         "niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.")
+KEEP_FILES_TEXT = tr("Files somebody saved only on the device, for a few days. In the account admin they are in the folder "
+                     "Kept files. Without browser data and hidden files. Applies from the next session.",
+                     "Nur auf dem Gerät gespeicherte Dateien, für ein paar Tage. Im Konto admin liegen sie im Ordner "
+                     "„Aufgehobene Dateien“. Ohne Browserdaten und versteckte Dateien. Gilt ab der nächsten Sitzung.")
+KEEP_LIMIT_TEXTS = {
+    "session_mb": (tr("Megabytes per session", "Megabyte je Sitzung"),
+                   tr("If it is more, nothing of this session is kept.", "Ist es mehr, wird von dieser Sitzung nichts aufgehoben.")),
+    "days": (tr("Days", "Tage"), tr("Then they are deleted.", "Danach werden sie gelöscht.")),
+    "disk_percent": (tr("Percent of the disk", "Prozent der Festplatte"),
+                     tr("For all sessions together. The oldest goes first.",
+                        "Für alle Sitzungen zusammen. Die älteste fällt zuerst weg.")),
+}
 
 
 class SetupWindow(Adw.ApplicationWindow):
@@ -686,6 +698,24 @@ class SetupWindow(Adw.ApplicationWindow):
         new_day.add(self.daily_restart)
         page.add(new_day)
 
+        kept = group(title=tr("Forgotten files", "Vergessene Dateien"), description=KEEP_FILES_TEXT)
+        school = config.school_keep_files()
+        default = tr("on", "ein") if school["keep"] else tr("off", "aus")
+        self.keep_files = Adw.ComboRow(
+            title=tr("Keep files after signing out", "Dateien nach dem Abmelden aufheben"),
+            model=Gtk.StringList.new([tr("Default ({})", "Vorgabe ({})").format(default), tr("On", "Ein"), tr("Off", "Aus")]),
+            selected=config.DAILY_RESTARTS.index(config.own_keep_files()))
+        kept.add(self.keep_files)
+        self.keep_limits = self.keep_limit_rows(
+            kept, config.keep_files() if config.own_keep_files() != "school" else school)
+
+        def show_limits(*_args):
+            for row in self.keep_limits.values():
+                row.set_visible(config.DAILY_RESTARTS[self.keep_files.get_selected()] == "on")
+        self.keep_files.connect("notify::selected", show_limits)
+        show_limits()
+        page.add(kept)
+
         page.add(self.updates_group())
 
         classroom = group(
@@ -708,6 +738,23 @@ class SetupWindow(Adw.ApplicationWindow):
     def own_daily_restart(self):
         own = self.device.get("daily_restart")
         return own if own in config.DAILY_RESTARTS else "school"
+
+    def keep_limit_rows(self, box, values):
+        """The three limits of kept files as rows of BOX: {key: row}."""
+        rows = {}
+        for key, _default, low, high in config.KEEP_LIMITS:
+            row = Adw.SpinRow.new_with_range(low, high, 50 if key == "session_mb" else 1)
+            title, subtitle = KEEP_LIMIT_TEXTS[key]
+            row.set_title(title)
+            row.set_subtitle(subtitle)
+            row.set_value(values[key])
+            box.add(row)
+            rows[key] = row
+        return rows
+
+    @staticmethod
+    def keep_limit_values(rows):
+        return {key: int(row.get_value()) for key, row in rows.items()}
 
     # --- Update channels ---------------------------------------------------------
 
@@ -1277,6 +1324,17 @@ class SetupWindow(Adw.ApplicationWindow):
             active=self.desktop.get("daily_restart") == "on")
         new_day.add(self.school_daily)
         page.add(new_day)
+        kept = group(title=tr("Forgotten files", "Vergessene Dateien"), description=KEEP_FILES_TEXT)
+        school = config.school_keep_files()
+        self.school_keep = Adw.SwitchRow(
+            title=tr("Keep files after signing out", "Dateien nach dem Abmelden aufheben"),
+            subtitle=tr("A device can have its own setting.", "Ein Gerät kann eine eigene Einstellung haben."),
+            active=school["keep"])
+        kept.add(self.school_keep)
+        self.school_keep_limits = self.keep_limit_rows(kept, school)
+        for row in self.school_keep_limits.values():
+            self.school_keep.bind_property("active", row, "visible", GObject.BindingFlags.SYNC_CREATE)
+        page.add(kept)
         self.add_caches(page)
 
         backup = group(title=tr("Backup", "Sicherung"))
@@ -1621,6 +1679,10 @@ class SetupWindow(Adw.ApplicationWindow):
         login = "screen" if self.login_screen.get_active() else "automatic"
         daily_restart = config.DAILY_RESTARTS[self.daily_restart.get_selected()]
         daily_changed = daily_restart != self.own_daily_restart()
+        keep = config.DAILY_RESTARTS[self.keep_files.get_selected()]
+        keep_files = {"keep": keep, **(self.keep_limit_values(self.keep_limits) if keep != "school" else {})}
+        keep_changed = keep != config.own_keep_files() or (
+            keep == "on" and {**keep_files, "keep": True} != config.keep_files())
         server_role = self.server_switch.get_active() if "server" in PAGES else None
         server_changed = server_role is not None and server_role != bool(self.roles.get("server"))
         cache_role = self.cache_switch.get_active() if "server" in PAGES else None
@@ -1632,13 +1694,15 @@ class SetupWindow(Adw.ApplicationWindow):
                 raise ValueError(tr("Choose a version.", "Bitte eine Version wählen."))
         if ((room, number) != (self.device.get("room", ""), self.device.get("number", ""))
                 or role != (self.device.get("role") or "pupil")
-                or login != (self.device.get("login") or "automatic") or daily_changed or server_changed or cache_changed
+                or login != (self.device.get("login") or "automatic") or daily_changed or keep_changed or server_changed or cache_changed
                 or updates != (self.device.get("updates") or "stable")):
             package["device"] = {"version": 1, "room": room, "number": number, "role": role, "login": login}
             if updates != "stable" or self.device.get("updates"):
                 package["device"]["updates"] = updates
             if daily_changed:
                 package["device"]["daily_restart"] = daily_restart
+            if keep_changed:
+                package["device"]["keep_files"] = keep_files
             if server_changed:
                 # Kept as an explicit true or false: it wins over server.json's rule.
                 package["device"]["server"] = server_role
@@ -1702,6 +1766,11 @@ class SetupWindow(Adw.ApplicationWindow):
         if "server" in PAGES and self.roles.get("server") and \
                 self.school_daily.get_active() != (self.desktop.get("daily_restart") == "on"):
             desktop["daily_restart"] = "on" if self.school_daily.get_active() else "off"
+        if "server" in PAGES and self.roles.get("server"):
+            limits = self.keep_limit_values(self.school_keep_limits)
+            keep = self.school_keep.get_active()
+            if {"keep": keep, **limits} != config.school_keep_files():
+                desktop["keep_files"] = {"keep": "on" if keep else "off", **limits}
         if desktop != (dict(self.desktop) or {"version": 1}):
             package["desktop"] = desktop
         if any(sw.get_active() != (self.netdrives[n]["drives"][i].get("personal") is True)
@@ -1774,6 +1843,14 @@ class SetupWindow(Adw.ApplicationWindow):
                 elif "the daily restart school" in notes[0]:
                     message += " " + tr("It restarts for a new day if the school says so.",
                                         "Ob es für einen neuen Tag neu startet, gibt die Schule vor.")
+                if "keeping files on" in notes[0]:
+                    message += " " + tr("It keeps files after signing out.", "Es hebt Dateien nach dem Abmelden auf.")
+                elif "keeping files off" in notes[0]:
+                    message += " " + tr("It keeps no files after signing out.",
+                                        "Es hebt nach dem Abmelden keine Dateien auf.")
+                elif "keeping files school" in notes[0]:
+                    message += " " + tr("It keeps files after signing out if the school says so.",
+                                        "Ob es Dateien nach dem Abmelden aufhebt, gibt die Schule vor.")
             page = self.stack.get_visible_child_name()
             self.start_page = page
             self.build()

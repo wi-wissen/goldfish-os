@@ -24,6 +24,7 @@ would suggest a place to keep work. Only Downloads stays:
   the system language): this folder is emptied; keep your
   work on the network drive ("Meine Dateien", if this device has
   netdrives.json and My files is installed) or on a USB stick or in a cloud.
+  Where files are kept for a while (goldfish-home-cleanup), it says so.
 
 The name of Downloads is the one xdg-user-dirs gives it in the system
 language (its translation of "Downloads").
@@ -33,6 +34,9 @@ import gettext
 import os
 import sys
 import urllib.parse
+
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config as config  # noqa: E402
 
 NOTES = "/usr/share/goldfish/downloads-note"
 LOCALE_CONF = "/etc/locale.conf"
@@ -121,6 +125,10 @@ def main():
     text_file = "with-netdrives.txt" if netdrives else "without-netdrives.txt"
     with open(os.path.join(source, text_file), encoding="utf-8") as f:
         text = f.read()
+    keep = config.keep_files()
+    if keep["keep"]:
+        with open(os.path.join(source, "kept.txt"), encoding="utf-8") as f:
+            text += f.read().replace("{days}", str(keep["days"]))
     write(os.path.join(downloads_path, name), text)
     print(f"Standard folders: only {downloads}; note {downloads}/{name} "
           f"({os.path.basename(source)}, {'with' if netdrives else 'without'} network drives).")

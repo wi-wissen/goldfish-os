@@ -103,11 +103,14 @@ if [ "$mode" = sign-in ]; then
         echo "${home} is not mounted, no session." >&2
         exit 1
     fi
+    # When the session began, in case its files are kept (goldfish-home-cleanup).
+    date +%s > "${current}/start"
     lock_account waiting
     exit 0
 fi
 
 if [ "$mode" = sign-out ]; then
+    date +%s > "${current}/end" || warn "could not note the time of the sign-out."
     # The device powers off or restarts: the next start resets everything.
     if [ "$(systemctl is-system-running)" = stopping ]; then
         exit 0
@@ -153,11 +156,13 @@ fi
 # 3. The home directory.
 echo "Resetting ${home}"
 
-# Moves PATH to the old layers, under a name of its own.
+# Moves PATH to the old layers, under a name of its own. It appears there
+# complete: goldfish-home-cleanup may be at work.
 discard() { # path
     local place
-    place=$(mktemp -d "${old}/XXXXXXXXXX")
+    place=$(mktemp -d "${layers}/discard-XXXXXXXXXX")
     mv -T "$1" "${place}/${1##*/}"
+    mv "$place" "${old}/"
 }
 
 # Labels and owner of a directory of the home, as if it lay at $home: files
@@ -174,6 +179,11 @@ as_home() { # directory command...
 
 install -d -m 0755 /var/lib/goldfish
 install -d -m 0700 "$layers" "$old"
+for path in "$layers"/discard-*; do     # an interrupted reset
+    if [ -e "$path" ]; then
+        mv "$path" "${old}/"
+    fi
+done
 
 # A home that is still mounted. Without a process of the account only a
 # program of the system can have a file open in it; it keeps the old layer
@@ -296,6 +306,9 @@ device_files() {
 }
 install -d -m 0700 "$current" "$current/files" "$current/work"
 as_home "$current/files" device_files
+# Whether files of this session are kept is decided here, because its note says so.
+/usr/libexec/goldfish/goldfish-home-cleanup --new-home "$current" ||
+    warn "could not prepare keeping the files of the next session."
 # redirect_dir: without it, folders of the template could not be renamed.
 mount -t overlay goldfish-home \
     -o "lowerdir=${lower},upperdir=${current}/files,workdir=${current}/work,redirect_dir=on" "$home"

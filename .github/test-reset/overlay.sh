@@ -16,7 +16,7 @@ find . -type f | while IFS= read -r path; do
 done
 rm -rf /usr/share/goldfish/downloads-note
 cp -R /ctx/config/downloads-note /usr/share/goldfish/downloads-note
-systemctl enable goldfish-rename-account.service
+systemctl enable goldfish-rename-account.service goldfish-home-cleanup.timer
 bash /ctx/build/login-lock.sh
 # No downloads in the test.
 systemctl mask --quiet goldfish-apps.service goldfish-apps-update.timer goldfish-update-check.timer goldfish-update.timer
@@ -26,5 +26,5 @@ bash /ctx/build/login-lock.sh
 [ "$sum" = "$(cat /usr/lib/pam.d/gdm-* | sha256sum)" ]
 # The order of the units.
 problems=$(systemd-analyze verify --man=no graphical.target user-runtime-dir@1000.service user@1000.service \
-    goldfish-guest-session.service goldfish-home-cleanup.service 2>&1 | grep -iE 'ordering cycle|goldfish' || true)
+    goldfish-guest-session.service goldfish-home-cleanup.service goldfish-home-cleanup.timer 2>&1 | grep -iE 'ordering cycle|goldfish' || true)
 [ -z "$problems" ] || { echo "$problems" >&2; exit 1; }
