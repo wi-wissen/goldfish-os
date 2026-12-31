@@ -70,7 +70,7 @@ class Case(unittest.TestCase):
                 (school_key, "CERTIFICATE", os.path.join(self.tmp, "certificate.pub")),
                 (school_key, "HOST_KEY", os.path.join(self.tmp, "host")),
                 (school_key, "ASKPASS", os.path.join(REPO, "system/usr/libexec/goldfish/goldfish-askpass")),
-                (school_key, "WORK_DIR", self.tmp), (school_key, "ROUNDS", self.ROUNDS),
+                (school_key, "WORK_DIR", self.tmp), (gsc, "WORK_DIR", self.tmp), (school_key, "ROUNDS", self.ROUNDS),
                 (config, "load_applied", lambda topic, _dir=None: real(topic, folder)),
                 (config, "device_role", lambda _dir=None: (real("device", folder) or {}).get("role") or "pupil")):
             patch = mock.patch.object(target, name, value)
