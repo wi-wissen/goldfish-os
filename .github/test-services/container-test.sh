@@ -57,7 +57,8 @@ for reference in $images; do
         bash -c 'skopeo --insecure-policy copy --quiet "docker://$1" "containers-storage:$1"' - "$plain" 2>&1 | grep -v 'native diff' || true
 done
 
-docker run --detach --name "$name" --privileged --hostname r12-01 --tmpfs /run:exec --tmpfs /tmp \
+# Ports below 1024 need the capability here too, as on a device (Docker frees them).
+docker run --detach --name "$name" --privileged --sysctl net.ipv4.ip_unprivileged_port_start=1024 --hostname r12-01 --tmpfs /run:exec --tmpfs /tmp \
     --volume "$work/var:/var" --volume "$repo:/repo:ro" "$image" bash /repo/.github/test-services/start.sh > /dev/null
 for _ in $(seq 60); do
     case "$(docker exec "$name" systemctl is-system-running 2> /dev/null || true)" in running | degraded) break ;; esac
