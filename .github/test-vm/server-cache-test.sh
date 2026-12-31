@@ -432,10 +432,42 @@ done
 log "zot on r12-03 fetches the registry's image (a device asks for it the first time)"
 vm_root cachea "curl -sS --cacert /var/lib/goldfish-server/tls/cache.crt -o /dev/null -w '%{http_code}\n' --max-time 1800 -H 'Accept: application/vnd.oci.image.manifest.v1+json,application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.v2+json' https://r12-03.local:47111/v2/${repository}/manifests/latest" > "$artifacts/3-warm.txt" 2>&1 || true
 grep -q '^200$' "$artifacts/3-warm.txt" || fail "zot on r12-03 did not give the image (3-warm.txt)"
+# The versions of the registry, newest first.
+versions=$(skopeo list-tags "docker://${registry}" |
+    jq -r '[.Tags[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$"))] | sort_by(split(".") | map(tonumber)) | reverse | .[]') &&
+    [ -n "$versions" ] || fail "the runner could not read the versions of ${registry}"
 zot_m=$(zot_mark cachea)
 nginx_m=$(nginx_mark cachea)
 cut device
+log "the device refuses the image from the cache if its signature does not match"
+# The same image, but the device knows only another key: for it the image is
+# signed wrongly. /etc/containers/policy.json goes before the image's rules.
+openssl ecparam -name prime256v1 -genkey -noout 2> /dev/null | openssl ec -pubout 2> /dev/null | vm_ssh device "cat > /tmp/other.pub"
+vm_root device "install -m 0644 /tmp/other.pub /etc/goldfish/test-other.pub &&
+    jq --arg image '${registry}' '.transports.docker[\$image][0].keyPaths = [\"/etc/goldfish/test-other.pub\"]' /usr/share/containers/policy.json > /etc/containers/policy.json &&
+    chmod 0644 /etc/containers/policy.json"
+! vm_root device "/usr/libexec/goldfish/goldfish-update" > "$artifacts/3-wrong-signature.txt" 2>&1 || fail "the device took an image with a wrong signature from r12-03"
+grep -q "signature verification failed" "$artifacts/3-wrong-signature.txt" || fail "the image was refused for another reason (3-wrong-signature.txt)"
+vm_root device "bootc status --format json" | jq -e '.status.staged == null' > /dev/null || fail "an image with a wrong signature is staged"
+vm_root device "rm /etc/containers/policy.json /etc/goldfish/test-other.pub"
+# Unsigned: a version from before the signature, if the registry has one.
+unsigned=""
+for tag in $versions; do
+    "$repo/.github/sign-image.sh" --verify "${registry}:${tag}" > /dev/null 2> "$artifacts/unsigned.err" && continue
+    grep -q "signature was required" "$artifacts/unsigned.err" && unsigned=$tag && break
+done
+if [ -n "$unsigned" ]; then
+    ! vm_root device "/usr/libexec/goldfish/goldfish-image-signature ${registry}:${unsigned}" > "$artifacts/3-unsigned.txt" 2>&1 ||
+        fail "the device accepts the unsigned ${unsigned} from r12-03"
+    grep -q "signature was required" "$artifacts/3-unsigned.txt" || fail "${unsigned} was refused for another reason (3-unsigned.txt)"
+else
+    verify "the registry has no unsigned version; only the wrong signature was tested through the cache"
+fi
+pass "with the internet cut the device refuses the image of r12-03 when it is signed with another key${unsigned:+, and the unsigned ${unsigned}} (3-wrong-signature.txt, 3-unsigned.txt)"
+
 log "the device stages the image with its internet cut"
+zot_m=$(zot_mark cachea)
+nginx_m=$(nginx_mark cachea)
 vm_root device "/usr/libexec/goldfish/goldfish-update" > "$artifacts/3-update.txt" 2>&1 || fail "the image download failed with the internet cut (3-update.txt)"
 vm_root device "bootc status --format json" > "$artifacts/3-bootc-status.json"
 staged=$(jq -r '.status.staged.image.imageDigest // empty' "$artifacts/3-bootc-status.json")
@@ -451,10 +483,17 @@ pass "with the internet cut ($(cut_count device) packets rejected) the device st
 # --- 3c. An update channel through cache A ---------------------------------------------------
 
 log "the school's channel is a fixed version: the device follows it through r12-03"
-# The second newest version tag of the registry (any version tag can be followed).
-channel=$(skopeo list-tags "docker://${registry}" |
-    jq -r '[.Tags[] | select(test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[1-9][0-9]*$"))] | sort_by(split(".") | map(tonumber)) | reverse | .[1]') &&
-    [ -n "$channel" ] && [ "$channel" != null ] || fail "the runner could not read the versions of ${registry}"
+# The second newest signed version of the registry, or the only one there is
+# (any signed version can be followed).
+channel=""
+signed_versions=0
+for tag in $versions; do
+    "$repo/.github/sign-image.sh" --verify "${registry}:${tag}" > /dev/null 2>&1 || continue
+    channel=$tag
+    signed_versions=$((signed_versions + 1))
+    [ "$signed_versions" -lt 2 ] || break
+done
+[ -n "$channel" ] || fail "the registry has no signed version of ${registry}"
 printf '{"updates": "%s"}\n' "$channel" | vm_ssh server "cat > /tmp/goldfish-channels.json"
 vm_root server "/usr/libexec/goldfish/goldfish-apply-setup --server updates < /tmp/goldfish-channels.json" > "$artifacts/3c-channel.txt" 2>&1 ||
     fail "the school's channel could not be set (3c-channel.txt)"

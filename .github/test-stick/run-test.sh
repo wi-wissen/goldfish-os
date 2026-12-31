@@ -867,9 +867,9 @@ pass "the first-boot setup removed /var/lib/goldfish/setup"
 
 origin=$(sudo cat "$deploy".origin)
 echo "$origin"
-grep -q "^container-image-reference=ostree-unverified-registry:${image}:${image_tag}$" <<< "$origin" ||
-    fail "the bootc image reference is not registry ${image}:${image_tag}"
-pass "bootc image reference: registry ${image}:${image_tag}"
+grep -q "^container-image-reference=ostree-image-signed:docker://${image}:${image_tag}$" <<< "$origin" ||
+    fail "the bootc image reference is not registry ${image}:${image_tag}, only with a signature"
+pass "bootc image reference: registry ${image}:${image_tag}, only with a valid signature"
 updates=$(sudo jq -r '.updates // "not set"' "$deploy/etc/goldfish/config/device.json")
 if [ "$stick_channel" = testing ]; then
     [ "$updates" = testing ] || fail "device.json from a stick for the channel testing has \"updates\": ${updates}"

@@ -642,6 +642,10 @@ else
     skopeo copy --preserve-digests --dest-tls-verify=false \
         "docker://${image}" "docker://${registry_host}/${repo}:latest"
 fi
+# shellcheck source=signing.sh
+source "$here/signing.sh"
+signing_new_keys "$work"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
 installed_image="${registry_host}/${repo}:latest"
 version=$(sudo podman image inspect --format '{{ index .Labels "org.opencontainers.image.version" }}' "$installed_image")
@@ -787,6 +791,9 @@ insecure = true
 "
 put_file "$deploy_etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${repo}:latest
 "
+sudo jq -e '.default == [{type: "reject"}]' "$(dirname "$deploy_etc")/usr/share/containers/policy.json" > /dev/null ||
+    fail "the image accepts images without a signature (containers-policy.json)"
+signing_prepare_disk "$(dirname "$deploy_etc")" "${registry_guest}/${repo}"
 # The host of the untrusted app source of check 16c is the runner.
 echo "${registry_guest%:*} untrusted.goldfish.test" | sudo tee -a "$deploy_etc/hosts" > /dev/null
 # For the picture of a device before its apps are installed (check 20e, as
@@ -2472,6 +2479,23 @@ vm_root "install -o guest -g guest -m 0644 /dev/null /var/lib/goldfish-test-of-g
 
 log "check 3b: a newer image appears in the registry"
 sudo podman push --tls-verify=false "${registry_host}/${repo}:next" "docker://${registry_host}/${repo}:latest"
+
+log "check 3c: the newer image without a valid signature is refused"
+refused() { # WHAT FILE REASON
+    ! vm_ssh systemctl start goldfish-update.service || fail "goldfish-update accepted the image $1"
+    vm_root "journalctl -b -u goldfish-update.service --no-pager -o cat -n 20; cat /var/lib/goldfish/update-state.json" > "$artifacts/$2"
+    [ "$(vm_ssh "jq -r '[.result, .update_staged] | @tsv' /var/lib/goldfish/update-state.json")" = "$(printf 'failed\tfalse')" ] ||
+        fail "the image $1 was not refused ($2)"
+    grep -q "$3" "$artifacts/$2" || fail "the image $1 was refused for another reason ($2)"
+}
+refused "without a signature" signature-missing.txt "signature was required"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}" spare
+refused "signed with a key the device does not know" signature-wrong.txt "signature verification failed"
+vm_root "mv /etc/containers/policy.json /root/policy.json.test"
+refused "of a registry the image's own rules do not know" signature-unknown.txt "rejected by policy"
+vm_root "mv /root/policy.json.test /etc/containers/policy.json && restorecon /etc/containers/policy.json"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
+pass "check 3c: goldfish-update refuses the newer image without a signature, signed with an unknown key and from a registry its rules do not know; nothing is staged (signature-*.txt)"
 
 log "check 24: a device that is on only briefly downloads a found update from its third boot on"
 # The check counts the boots on which it found an update that was not

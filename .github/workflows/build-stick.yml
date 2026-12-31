@@ -152,7 +152,8 @@ jobs:
           shellcheck --version | head -n 2
           shellcheck "${scripts[@]}"
           for script in installer/rootfs/usr/libexec/goldfish-installer/{goldfish-config,goldfish-disks,progress-log} \
-            .github/test-stick/*.py build/check-config-docs.py build/check-config-editor.py build/site-docs.py; do
+            .github/test-stick/*.py build/image-signing.py system/usr/libexec/goldfish/goldfish-image-signature \
+            build/check-config-docs.py build/check-config-editor.py build/site-docs.py; do
             python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$script"
           done
 
@@ -241,6 +242,9 @@ jobs:
             echo "::error::${image}:${tag} is version ${version}, not ${INPUT_VERSION}."
             exit 1
           fi
+          # The installer and the devices refuse an image without a valid
+          # signature: do not build a stick with one.
+          .github/sign-image.sh --verify "$ref"
           {
             echo "IMAGE=${image}"
             echo "IMAGE_REF=${ref}"
@@ -660,6 +664,7 @@ jobs:
             echo "::error::${IMAGE}:${VERSION} is ${found}, the sticks hold ${DIGEST}; nothing was released."
             exit 1
           fi
+          .github/sign-image.sh --verify "${IMAGE}@${DIGEST}"
           .github/promote-image.sh --expect-version "$VERSION" "${IMAGE}:${VERSION}" stable latest
           echo "- \`${IMAGE}:stable\` and \`:latest\` now point to ${VERSION} (\`${DIGEST}\`)" >> "$GITHUB_STEP_SUMMARY"
 

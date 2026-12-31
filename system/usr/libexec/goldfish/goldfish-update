@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the registry for a newer Goldfish OS image and stages it with
-# "bootc upgrade". The staged image becomes active at the next restart; this
+# "bootc upgrade". An image without a valid signature is refused before its
+# download. The staged image becomes active at the next restart; this
 # script never restarts the device. Afterwards it tells the logged-in users
 # that an update is waiting (once per staged version and boot), and records
 # the result in /var/lib/goldfish/update-state.json for Device Info.
@@ -212,7 +213,11 @@ else
     # registry instead. bootc switch stages it whether it is newer or older
     # than the running version.
     echo "Device follows ${followed_transport:-nothing}:${followed_ref:-nothing}, switching to registry:${target}"
-    command=(bootc switch --quiet --transport registry "$target")
+    # The image must be signed with one of the project's keys
+    # (/usr/share/containers/policy.json, build/image-signing.py). These rules
+    # hold for bootc upgrade too; the option here also makes bootc stop if a
+    # device's rules were ever opened for every image.
+    command=(bootc switch --quiet --enforce-container-sigpolicy --transport registry "$target")
 fi
 
 # Keep the device from falling asleep (for example a laptop on battery after

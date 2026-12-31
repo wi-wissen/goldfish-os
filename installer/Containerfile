@@ -39,6 +39,14 @@ COPY system/usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish-installer/gold
 # required-hosts.json, comes from the image, see below), so that the
 # installer reports a blocked host with the same words as the device.
 COPY system/usr/lib/goldfish/goldfish_hosts.py /usr/lib/goldfish-installer/goldfish_hosts.py
+# The rules for the image's signature, as on the device: the image from the
+# registry only with a signature by one of the keys in config/signing/. The
+# image on the stick is a local file.
+COPY config/school.env /tmp/image-signing/config/school.env
+COPY config/signing/ /tmp/image-signing/config/signing/
+COPY build/image-signing.py /tmp/image-signing/build/image-signing.py
+RUN python3 /tmp/image-signing/build/image-signing.py install --installer && rm -r /tmp/image-signing
+COPY --chmod=0755 system/usr/libexec/goldfish/goldfish-image-signature /usr/libexec/goldfish-installer/goldfish-image-signature
 # Settings of the Goldfish OS image that "bootc install" reads from the system
 # it runs on (ostree/prepare-root.conf, bootc/install/), and the image's
 # required-hosts.json, app-titles.json and flatpaks.list (/usr/share/goldfish/), taken from the image

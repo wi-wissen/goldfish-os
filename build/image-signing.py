@@ -139,6 +139,8 @@ def install(config, root, installer=False):
             write(root + target, f.read())
         installed.append(target)
     write(root + REGISTRIES_D, REGISTRIES_D_TEXT)
+    pinned = [] if installer else pinned_repositories(os.path.join(config, "../server/containers.lock"))
+    write(root + POLICY, json.dumps(policy(image_repository(config), installed, pinned), indent=2) + "\n")
 
 
 def new(directory):

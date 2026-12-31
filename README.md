@@ -831,6 +831,15 @@ holds for every tag, and also comes through the caches of a school. The public k
 `config/signing/`: `main.pub` for the key in use and `spare.pub` for the one kept offline.
 The build puts them into `/usr/share/goldfish/signing/`.
 
+The devices accept the image only with a signature by one of these keys, from the registry
+and from a cache alike (`/usr/share/containers/policy.json`, written by
+[`build/image-signing.py`](build/image-signing.py)). They take the containers of the school
+server, which are pinned by digest, as they are and refuse images of any other registry; to
+use one on a device, for example with `podman`, copy the file to
+`/etc/containers/policy.json` and add its registry there. A device that refuses an update keeps
+its version, and Device Info says so. The installer checks the signature before it erases
+the disk. A version from before the signature can be used only if it is signed afterwards.
+
 To ask whether an image has a valid signature, without downloading it:
 
 ```

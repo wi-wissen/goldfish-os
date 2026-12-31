@@ -356,6 +356,9 @@ install_disk "$image" "$image" disk-server.raw
 copy_disk "$disks/disk-server.raw" "$disks/disk-device.raw"
 sudo skopeo copy --dest-tls-verify=false "containers-storage:${old_image}" "docker://${registry_host}/${repo}:latest"
 sudo podman pull --tls-verify=false "${registry_host}/${repo}:latest"
+# shellcheck source=signing.sh
+source "$(dirname "$0")/signing.sh"
+signing_new_keys "$work"
 install_disk "${registry_host}/${repo}:latest" "${registry_guest}/${repo}:latest" disk-old.raw
 
 put_file() { # path mode label content
@@ -396,6 +399,7 @@ insecure = true
 "
         put_file "$deploy/etc/goldfish/update-image" 0644 etc_t "${registry_guest}/${repo}:latest
 "
+        signing_prepare_disk "$deploy" "${registry_guest}/${repo}"
     fi
     sudo chmod 0700 "$setup"
     sudo setfattr -n security.selinux -v system_u:object_r:var_lib_t:s0 "$(dirname "$setup")"
@@ -539,6 +543,7 @@ stop_vm device
 version_of() { vm_root "$1" "bootc status --format json" | jq -r '.status.booted.image.version'; }
 update_to() { # IMAGE in the runner's storage: becomes :latest, the device stages it and restarts
     sudo skopeo copy --dest-tls-verify=false "containers-storage:$1" "docker://${registry_host}/${repo}:latest"
+    signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
     vm_ssh old systemctl start goldfish-update.service || fail "goldfish-update.service failed"
     vm_root old "bootc status --format json" | jq -e '.status.staged != null' > /dev/null || {
         vm_root old "journalctl -b --no-pager -o cat -u goldfish-update.service | tail -n 30" || true

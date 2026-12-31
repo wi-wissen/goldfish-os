@@ -52,6 +52,32 @@ key school main
 ! SIGNING_KEY='' sign --check-key > /dev/null 2>&1 || fail "a missing private key is accepted"
 pass "the private key is checked against main.pub"
 
+# --- A file: SHA256SUMS of a release ------------------------------------------------
+echo "0123  goldfish-netinstaller.img.xz" > "$work/SHA256SUMS"
+"$root/.github/sign-file.sh" "$work/SHA256SUMS" > /dev/null || fail "SHA256SUMS could not be signed"
+verified() { openssl dgst -sha256 -verify "$work/school/main.pub" -signature "$work/SHA256SUMS.sig" "$work/SHA256SUMS" 2>&1 || true; }
+[ "$(verified)" = "Verified OK" ] || fail "OpenSSL does not accept the signature: $(verified)"
+echo "4567  goldfish-installer.img.xz" >> "$work/SHA256SUMS"
+[ "$(verified)" != "Verified OK" ] || fail "a changed SHA256SUMS still counts as signed"
+key other main
+! "$root/.github/sign-file.sh" "$work/SHA256SUMS" > /dev/null 2>&1 || fail "a key that does not belong to main.pub signs"
+[ ! -e "$work/SHA256SUMS.sig" ] || fail "the signature of a wrong key was kept"
+key school main
+pass "SHA256SUMS signed; OpenSSL checks it with main.pub and refuses a changed file"
+
+# --- A skopeo that opens images without asking the policy, as version 1.13 -------------
+install -d "$work/old"
+cat > "$work/old/skopeo" <<EOF
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+if "experimental-image-proxy" in args and "--policy" in args:
+    args[args.index("--policy") + 1] = "$work/old/policy.json"
+os.execv("$(command -v skopeo)", ["skopeo", *args])
+EOF
+chmod +x "$work/old/skopeo"
+echo '{"default": [{"type": "insecureAcceptAnything"}]}' > "$work/old/policy.json"
+
 # --- Images: unsigned, signed, signed with other keys -------------------------------
 make_image() { # NAME: a small image of its own in $work/NAME
     install -d "$work/$1"
@@ -69,6 +95,10 @@ digest_of() { skopeo inspect --tls-verify=false --format '{{.Digest}}' "docker:/
 for name in unsigned signed spare wrong foreign; do make_image "$name"; done
 sign "$repository@$(digest_of signed)" > /dev/null || fail "signing failed"
 sign "$repository@$(digest_of signed)" > /dev/null || fail "signing twice failed"
+PATH="$work/old:$PATH" sign --verify "$repository@$(digest_of signed)" > /dev/null 2> "$work/err" &&
+    fail "a skopeo that does not check signatures counts as a check"
+grep -q "does not check signatures" "$work/err" || fail "no clear message about such a skopeo: $(cat "$work/err")"
+pass "a skopeo that does not check signatures is noticed"
 # With the other keys the script itself must report that devices refuse it.
 key other main
 ! sign "$repository@$(digest_of wrong)" > /dev/null 2>&1 || fail "sign-image.sh did not notice a signature with a wrong key"
@@ -81,16 +111,14 @@ sign_as() { # NAME KEY-PREFIX IDENTITY
 }
 sign_as spare "$work/school/spare" "$repository:x"
 sign_as foreign "$work/school/main" "$registry/another/image:x"
+skopeo --insecure-policy copy --quiet --dest-tls-verify=false "dir:$work/unsigned" "docker://$registry/another/image:x"
 
 # --- What a device accepts -----------------------------------------------------------
-# With the policy and the settings the image gets, only the paths of the keys
+# With the rules and the settings the image gets, only the paths of the keys
 # point to the test's directory.
 policy=$work/policy.json
-if [ -f "$work/root/usr/share/containers/policy.json" ]; then
-    sed "s|/usr/share/goldfish/signing/|$work/root&|" "$work/root/usr/share/containers/policy.json" > "$policy"
-else
-    python3 "$root/build/image-signing.py" policy "$repository" "$work"/config/signing/*.pub > "$policy"
-fi
+sed "s|/usr/share/goldfish/signing/|$work/root&|" "$work/root/usr/share/containers/policy.json" > "$policy"
+jq -e '.default == [{type: "reject"}]' "$policy" > /dev/null || fail "images the rules do not know are not refused"
 ask() { # REFERENCE -> the exit status
     local status=0
     CONTAINERS_REGISTRIES_CONF=$work/registries.conf python3 "$root/system/usr/libexec/goldfish/goldfish-image-signature" \
@@ -105,6 +133,7 @@ expect() { # WAY
     for name in unsigned wrong foreign; do
         [ "$(ask "$repository:$name")" = 3 ] || fail "$1: the image '${name}' is not refused: $(cat "$work/err")"
     done
+    [ "$(ask "$registry/another/image:x")" = 3 ] || fail "$1: another repository is not refused: $(cat "$work/err")"
     [ "$(ask "$repository:missing")" = 1 ] || fail "$1: an image that is not there counts as accepted or refused"
     pass "$1: images signed with the key or the spare key are accepted; unsigned, signed with another key or for another image are refused"
 }

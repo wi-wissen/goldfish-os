@@ -70,8 +70,24 @@ verify() { # REFERENCE
     [[ "${repository##*/}" != *:* ]] || repository=${repository%:*}
     python3 "$root/build/image-signing.py" policy "$repository" "$config"/signing/*.pub > "$work/policy.json"
     [ "$tls" = true ] || options+=(--no-tls)
-    python3 "$root/system/usr/libexec/goldfish/goldfish-image-signature" --policy "$work/policy.json" \
-        --registries-d "$work/registries.d" "${options[@]}" "$1" || {
+    ask() { # POLICY REFERENCE
+        python3 "$root/system/usr/libexec/goldfish/goldfish-image-signature" --policy "$1" \
+            --registries-d "$work/registries.d" "${options[@]}" "$2"
+    }
+    # An old skopeo (1.13) opens an image without asking the policy at all, so
+    # that everything looks accepted: a policy that refuses all must refuse.
+    printf '{"default": [{"type": "reject"}]}\n' > "$work/reject.json"
+    local answer=0
+    ask "$work/reject.json" "$1" 2> "$work/reject.err" || answer=$?
+    if [ "$answer" = 0 ]; then
+        echo "::error::$(skopeo --version) does not check signatures here; a newer skopeo is needed." >&2
+        exit 1
+    elif [ "$answer" != 3 ]; then
+        cat "$work/reject.err" >&2
+        echo "::error::$1 could not be asked (see above)." >&2
+        exit 1
+    fi
+    ask "$work/policy.json" "$1" || {
         echo "::error::$1: the devices would not accept this image (see above)." >&2
         exit 1
     }

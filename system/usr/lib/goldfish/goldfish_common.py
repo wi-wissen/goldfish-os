@@ -283,6 +283,19 @@ def apps_update_failure_text():
                      "Eine App konnte nicht aktualisiert werden. Das Update wird automatisch wiederholt."))
 
 
+# What the containers library says about an image without a valid signature
+# (build/image-signing.py).
+SIGNATURE_ERROR = re.compile(r"signature was required|signature verification failed|is not accepted|rejected by policy")
+
+
+def update_error(text):
+    """The error of an update check as Device Info shows it."""
+    if SIGNATURE_ERROR.search(text or ""):
+        return tr("The image has no valid signature and was not installed. This device keeps its version.",
+                  "Das Image hat keine gültige Signatur und wurde nicht installiert. Dieses Gerät behält seine Version.")
+    return text
+
+
 def device_info():
     """Everything Device Info shows, as a dict (also printed by --json)."""
     os_release = read_env_file("/usr/lib/os-release")
@@ -311,7 +324,7 @@ def device_info():
         "image": state.get("image") or school.get("IMAGE", "") + ":latest",
         "last_check": state.get("last_check", ""),
         "last_check_result": state.get("result", ""),
-        "last_check_error": state.get("error", ""),
+        "last_check_error": update_error(state.get("error", "")),
         "update_staged": bool(state.get("update_staged", False)),
         "staged_version": state.get("staged_version", ""),
         # A newer image exists but is not downloaded yet (found by the check
