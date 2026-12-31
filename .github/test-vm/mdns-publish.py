@@ -17,9 +17,7 @@ PROTO_INET = 0
 PUBLISH_NO_REVERSE = 16
 
 
-def main():
-    name, address = sys.argv[1], sys.argv[2]
-    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+def publish(bus, name, address):
     server = Gio.DBusProxy.new_sync(bus, 0, None, "org.freedesktop.Avahi", "/",
                                     "org.freedesktop.Avahi.Server")
     path = server.call_sync("EntryGroupNew", None, 0, -1, None).unpack()[0]
@@ -29,6 +27,14 @@ def main():
                                                            name, address)), 0, -1, None)
     group.call_sync("Commit", None, 0, -1, None)
     print(f"published {name} -> {address}", flush=True)
+
+
+def main():
+    name, address = sys.argv[1], sys.argv[2]
+    # Again whenever Avahi has restarted (Goldfish does that when automatic
+    # discovery is switched off): a real printer in the network stays, too.
+    Gio.bus_watch_name(Gio.BusType.SYSTEM, "org.freedesktop.Avahi", Gio.BusNameWatcherFlags.NONE,
+                       lambda bus, _name, _owner: publish(bus, name, address), None)
     GLib.MainLoop().run()
 
 
