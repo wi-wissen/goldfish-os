@@ -14,7 +14,10 @@ a school that changes IMAGE or the app list needs to change nothing else:
   host, with all apps from it);
 - the hosts an app downloads extra files from at installation (Flatpak's
   "extra data"), and the hosts these URLs redirect to, added to the app's
-  source.
+  source; and under "extra_data" the addresses below which the apps have
+  these files (host and the first two parts of the path, for GitHub the
+  project): only from there a cache of the school server feature fetches
+  them (server/goldfish_cache.py).
 
 Each host gets one URL and the HTTP status it answered with now (requests
 do not follow redirects), so that the check can tell a block page from the
@@ -101,6 +104,15 @@ def redirect_hosts(url):
     return entries
 
 
+def extra_data_prefix(url):
+    """https://github.com/OWNER/PROJECT/ of a file somewhere below it: a new
+    version of the app has another path there. For shorter paths the
+    directory of the file."""
+    parts = urllib.parse.urlsplit(url)
+    directories = parts.path.split("/")[1:-1][:2]
+    return f"https://{host_of(url)}/" + "".join(f"{d}/" for d in directories)
+
+
 def registry_hosts(image):
     """The registry of IMAGE and the host it serves the image layers from."""
     registry, _, repository = image.partition("/")
@@ -168,6 +180,9 @@ def main(school_env, flathub_repo, refs_dir, extra_tsv, *entries):
             source = by_app.get(app_id)
             if source is None:
                 continue
+            prefix = extra_data_prefix(url)
+            if prefix not in source.setdefault("extra_data", []):
+                source["extra_data"].append(prefix)
             for host in redirect_hosts(url):
                 if host["host"] not in [h["host"] for h in source["hosts"]]:
                     source["hosts"].append(host)

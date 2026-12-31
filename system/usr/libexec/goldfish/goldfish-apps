@@ -94,8 +94,9 @@ APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # The caches of the school (server/, optional): chooses the source of the apps.
 CACHE_CLIENT = "/usr/libexec/goldfish-server/goldfish-cache-client"
 # FLATPAK_USER_DIR of the flatpak runs that get extra data from a cache: its
-# extra-data/ is Flatpak's local lookaside. Removed after each run.
-LOOKASIDE = "/var/tmp/goldfish-apps-extra-data"
+# extra-data/ is Flatpak's local lookaside. Removed after each run. In a
+# directory only root can write to.
+LOOKASIDE = "/var/lib/goldfish/apps-extra-data"
 LOOKASIDE_USED = "Loading extra-data from local file"
 
 

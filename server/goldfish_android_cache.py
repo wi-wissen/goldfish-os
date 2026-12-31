@@ -34,6 +34,7 @@ ID.HASH (the contents), ID.part.HASH (a part, its position in the first line).
 Addresses are never logged: they may hold a secret.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -351,13 +352,13 @@ class Store:
                 write_json(self.path(key + ".json"), {**meta, "checked": time.time()})
                 return
             limit, started = TEXT_MAX if entry.text else ga.APK_MAX, time.monotonic()
-            with response, open(temporary, "wb") as f:
+            with response, contextlib.ExitStack() as stack, open(temporary, "wb") as f:
                 announced = response.headers.get("Content-Length", "")
                 announced = int(announced) if announced.isdigit() else None
                 if announced is not None and announced > limit:
                     raise ValueError("too large")
-                if not entry.text and not gc.make_room(announced or 200 * 2 ** 20, self.log):
-                    raise ValueError("no room in the cache")
+                if not entry.text:
+                    stack.enter_context(gc.reserved_room(announced or limit))
                 digest, received = hashlib.sha256(), 0
                 while True:
                     chunk = response.read(2 ** 20)
@@ -380,8 +381,11 @@ class Store:
                 with open(temporary, "rb") as f:
                     (suggested if entry.kind == "fdroid" else release)(f.read())
             name = f"{key}.{digest[:16]}"
-            os.chmod(temporary, 0o644)
-            os.replace(temporary, self.path(name))
+            if entry.text:
+                os.chmod(temporary, 0o644)
+                os.replace(temporary, self.path(name))
+            else:
+                gc.keep_download(temporary, self.path(name), self.log)
             write_json(self.path(key + ".json"), {
                 "file": name, "size": received, "sha256": digest, "checked": time.time(),
                 "etag": etag if re.fullmatch(r'(W/)?"[\x21\x23-\x7e]{0,200}"', etag) else "",

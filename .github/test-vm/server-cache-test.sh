@@ -589,8 +589,8 @@ files=$(grep -c . "$artifacts/4b-cache-files.txt" || true)
 [ "$loaded" -ge "$files" ] ||
     fail "${flatpak_version} did not load Concat's extra data from its local lookaside (FLATPAK_USER_DIR/extra-data): ${loaded} of ${files} files; without it extra data always comes from the publisher (4b-concat-cache.txt)"
 ! grep -q "Warning: the run with the extra data from the cache failed" "$artifacts/4b-concat-cache.txt" || fail "the run with the cache's extra data failed and was repeated (4b-concat-cache.txt)"
-vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra data from the cache was not removed after the installation"
-verify "Flatpak's local extra-data lookaside works in this image (${flatpak_version}) for the system installation as goldfish-apps runs it (root, FLATPAK_USER_DIR=/var/tmp/goldfish-apps-extra-data, flatpak install --system with deploy and apply_extra): \"${lookaside_line}\" ${loaded} times (4b-concat-cache.txt)"
+vm_ssh device "test ! -e /var/lib/goldfish/apps-extra-data" || fail "the extra data from the cache was not removed after the installation"
+verify "Flatpak's local extra-data lookaside works in this image (${flatpak_version}) for the system installation as goldfish-apps runs it (root, FLATPAK_USER_DIR=/var/lib/goldfish/apps-extra-data, flatpak install --system with deploy and apply_extra): \"${lookaside_line}\" ${loaded} times (4b-concat-cache.txt)"
 
 wait_for_desktop device
 vm_root device "systemd-run --quiet --user --machine=guest@.host --collect --unit=goldfish-test-concat --property=KillMode=process flatpak run app.concat.editor"
@@ -601,7 +601,7 @@ vm_root device "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak k
 grep -q '^app.concat.editor$' <<< "$running" || fail "Concat installed through the cache does not start (concat-from-cache.png)"
 pass "with the internet cut ($(cut_count device) packets rejected) goldfish-apps installed Concat through r12-03 completely: remote flatpark added for the cache, ${files} extra data files fetched by the cache from GitHub and served ${served} times, loaded by ${flatpak_version} from its local lookaside, removed afterwards; Concat starts (4b-*, concat-from-cache.png)"
 
-log "the cache refuses extra data that does not match and private hosts"
+log "the cache refuses extra data that does not match and other sources"
 read -r small_size small_path < "$artifacts/4b-cache-files.txt"
 small_sha=${small_path%%/*} small_name=${small_path#*/}
 vm_ssh device "flatpak remote-info --system --show-metadata flatpark app.concat.editor" > "$artifacts/4b-concat-metadata.txt"
@@ -617,12 +617,14 @@ probe() { # sha name uri size
     vm_ssh device "curl -sS --max-time 600 -o /dev/null -w '%{http_code}\n' -G --data-urlencode 'uri=$3' --data-urlencode 'size=$4' https://r12-03.local:47111/extra-data/$1/$2"
 }
 code_wrong=$(probe "$wrong_sha" "$small_name" "$small_uri" "$small_size" || true)
+code_other=$(probe "$wrong_sha" x.bin "https://github.com/octocat/Hello-World/archive/refs/heads/master.zip" 100 || true)
 code_private=$(probe "$wrong_sha" x.bin "https://${ip[server]}:47110/v1/cache" 100 || true)
 vm_root cachea "journalctl -u goldfish-server -o cat --no-pager | grep 'Extra data'" > "$artifacts/4b-cache-fetcher.log" 2>&1 || true
 [ "$code_wrong" = 502 ] && grep -q "not ${wrong_sha}" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_wrong} for ${small_name} with a SHA-256 it does not have (4b-cache-fetcher.log)"
-[ "$code_private" = 502 ] && grep -q "not a public host" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_private} for extra data from a private host (4b-cache-fetcher.log)"
+[ "$code_private" = 502 ] && grep -q "no publisher of the apps: https://${ip[server]}" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_private} for extra data from a private host (4b-cache-fetcher.log)"
+[ "$code_other" = 502 ] && grep -q "no publisher of the apps: https://github.com/octocat" "$artifacts/4b-cache-fetcher.log" || fail "r12-03 answered ${code_other} for a file of a GitHub project that is no app of the image (4b-cache-fetcher.log)"
 vm_root cachea "test ! -e /var/cache/goldfish-server/extra-data/${wrong_sha}" || fail "r12-03 kept a file that does not match its SHA-256"
-pass "r12-03 keeps extra data only with the requested size and SHA-256 (${small_name} under another SHA-256: HTTP 502, not kept) and fetches nothing from private hosts (HTTP 502) (4b-cache-fetcher.log)"
+pass "r12-03 keeps extra data only with the requested size and SHA-256 (${small_name} under another SHA-256: HTTP 502, not kept) and fetches nothing from private hosts and from other projects than the apps' (HTTP 502) (4b-cache-fetcher.log)"
 
 log "a file changed on the cache: Flatpak rejects it"
 vm_root cachea "python3 -c 'import sys; f = open(sys.argv[1], \"r+b\"); f.seek(1000); b = f.read(1); f.seek(1000); f.write(bytes([b[0] ^ 255]))' /var/cache/goldfish-server/extra-data/${small_path}"
@@ -633,7 +635,7 @@ fi
 grep -q "Invalid checksum for extra data" "$artifacts/4b-concat-wrong-cut.txt" || fail "Flatpak did not reject the changed ${small_name} (4b-concat-wrong-cut.txt)"
 grep -q "once more without it" "$artifacts/4b-concat-wrong-cut.txt" || fail "goldfish-apps did not repeat the installation without the cache's extra data (4b-concat-wrong-cut.txt)"
 ! vm_ssh device "flatpak info --system app.concat.editor" > /dev/null 2>&1 || fail "Concat counts as installed with a changed file"
-vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra data from the cache was not removed after the failed installation"
+vm_ssh device "test ! -e /var/lib/goldfish/apps-extra-data" || fail "the extra data from the cache was not removed after the failed installation"
 vm_ssh device "jq -c .failed /var/lib/goldfish/apps-state.json" > "$artifacts/4b-apps-state-failed.json" || true
 grep -q "app.concat.editor\|Concat" "$artifacts/4b-apps-state-failed.json" || fail "Device Info does not list Concat as not installed (4b-apps-state-failed.json)"
 uncut device

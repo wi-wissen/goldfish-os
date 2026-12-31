@@ -1578,7 +1578,9 @@ into its trust anchors and removes it again when it stops using the cache. Only 
 sources and the image go through a cache. Apps with Flatpak *extra-data* (files an app
 downloads at installation from its publisher, such as FlatPark's Marmota Office and Concat from GitHub) get
 them through the cache too: the cache fetches each file once from its publisher and keeps
-it only if its size and SHA-256 match; `goldfish-apps` puts it into Flatpak's local
+it only if its size and SHA-256 match (it asks only the publishers of the apps in
+`config/flatpaks.list`; an app you add in Device setup loads such files from its publisher
+itself); `goldfish-apps` puts it into Flatpak's local
 extra-data lookaside before the installation, and Flatpak checks it against the app's
 signed commit. Without a cache, or when the cache cannot give a file, the device
 downloads it from the publisher as before. So with a cache, the hosts of the extra data

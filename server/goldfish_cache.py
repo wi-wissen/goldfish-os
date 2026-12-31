@@ -54,13 +54,15 @@ from GitHub; a remote's URL does not change it). On port 47111:
 
     GET  /extra-data/SHA256/NAME?uri=URL&size=BYTES
 
-The cache fetches the file once from URL (https only, public hosts only, at
-most EXTRA_DATA_MAX bytes), keeps it only if its size and SHA-256 match the
+The cache fetches the file once from URL (https only, only below the
+addresses where the apps of this image have their files, public hosts only,
+at most EXTRA_DATA_MAX bytes), keeps it only if its size and SHA-256 match the
 request, and serves it from then on by SHA256 and NAME. nginx hands the
 request to the fetcher on 127.0.0.1:47113 (part of goldfish-server), which
 answers with X-Accel-Redirect to the stored file. Extra data and the app
-cache together stay below max_size(); the least recently used extra data
-goes first. The cache needs no trust for this: the device puts the file
+cache together stay below max_size(): the space for a file is reserved
+before its download, and the least recently used extra data goes only once
+the new file is complete and checked. The cache needs no trust for this: the device puts the file
 into Flatpak's local lookaside (FLATPAK_USER_DIR/extra-data/SHA256/NAME,
 flatpak-dir.c, flatpak_dir_pull_extra_data_to_bytes), and Flatpak checks
 size and SHA-256 against the signed commit (goldfish-cache-client
@@ -81,6 +83,7 @@ import threading
 import time
 import urllib.parse
 
+import goldfish_hosts
 import goldfish_server as gs
 
 CACHE_PORT = 47111
@@ -488,6 +491,22 @@ def check_source_url(url):
         raise ValueError(f"not a public host: {parts.hostname}")
 
 
+def check_publisher(url, redirected=False):
+    """Extra data comes only from the publishers of this image's apps
+    (required-hosts.json, written by the build): a file's own address must
+    lie below one the apps use (for GitHub the project); a redirect may
+    lead to the hosts these addresses are known to use."""
+    sources = [s for s in goldfish_hosts.load_sources() or [] if s.get("extra_data")]
+    parts = urllib.parse.urlsplit(url)
+    if redirected:
+        known = parts.netloc in {host["host"] for s in sources for host in s["hosts"]}
+    else:
+        known = (any(url.startswith(prefix) for s in sources for prefix in s["extra_data"])
+                 and not any(part in (".", "..") for part in re.split(r"[/\\]", urllib.parse.unquote(parts.path))))
+    if not known:
+        raise ValueError(f"no publisher of the apps: {url}")
+
+
 def extra_data_path(sha256, name):
     return os.path.join(EXTRA_DATA, sha256, name)
 
@@ -497,6 +516,8 @@ def extra_data_files():
     files = []
     for root, _dirs, names in os.walk(EXTRA_DATA):
         for name in names:
+            if name.startswith(".fetch-"):  # a download, see reserved_room
+                continue
             path = os.path.join(root, name)
             try:
                 stat = os.lstat(path)
@@ -510,7 +531,7 @@ def android_files():
     """The same for the tablets' apps. What is known about them stays: it
     is small, and it names the files that are allowed."""
     try:
-        names = [n for n in os.listdir(ANDROID_DATA) if not n.endswith(".json")]
+        names = [n for n in os.listdir(ANDROID_DATA) if not n.endswith(".json") and not n.startswith(".fetch-")]
     except OSError:
         return []
     files = []
@@ -524,31 +545,59 @@ def android_files():
     return files
 
 
-def make_room(size, log=print):
-    """Remove the least recently used extra data and tablets' apps until SIZE
-    more bytes fit below max_size() together with the app cache. False if
-    they cannot."""
-    limit = max_size_gib() * 2 ** 30
-    files = sorted(extra_data_files() + android_files())
-    used = disk_usage(APPS_DATA) + sum(f[1] for f in files)
-    for _mtime, blocks, path in files:
-        if used + size <= limit:
-            break
-        if os.path.basename(path).startswith(".fetch-"):
-            continue
-        try:
-            os.remove(path)
-        except FileNotFoundError:  # another download made room as well
-            continue
-        if os.path.dirname(path) != ANDROID_DATA:
+ROOM = threading.RLock()  # one download after the other reserves and takes its place
+RESERVED = {}             # {download: bytes} of the downloads that run
+
+
+@contextlib.contextmanager
+def reserved_room(size):
+    """Space for a download of SIZE bytes, before it starts: all running
+    downloads and the app cache together fit below max_size(), and the disk
+    has the space now, as nothing is removed for a file that is not here and
+    checked yet. ValueError if there is no room."""
+    download = object()
+    with ROOM:
+        stat = os.statvfs(CACHE_DATA)
+        waiting = sum(RESERVED.values()) + size
+        if (disk_usage(APPS_DATA) + waiting > max_size_gib() * 2 ** 30
+                or waiting >= stat.f_bavail * stat.f_frsize):
+            raise ValueError("no room in the cache")
+        RESERVED[download] = size
+    try:
+        yield
+    finally:
+        with ROOM:
+            del RESERVED[download]
+
+
+def keep_download(temporary, path, log=print):
+    """Move the complete and checked download TEMPORARY to PATH. Only now
+    the least recently used extra data and tablets' apps go, until
+    everything fits below max_size() together with the app cache."""
+    with ROOM:
+        size = os.lstat(temporary).st_blocks * 512
+        limit = max_size_gib() * 2 ** 30
+        files = sorted(extra_data_files() + android_files())
+        apps = disk_usage(APPS_DATA)  # may have grown during the download
+        if apps + size > limit:
+            raise ValueError("no room in the cache")
+        used = apps + sum(f[1] for f in files)
+        for _mtime, blocks, old in files:
+            if used + size <= limit:
+                break
             try:
-                os.rmdir(os.path.dirname(path))
-            except OSError:
+                os.remove(old)
+            except FileNotFoundError:
                 pass
-        used -= blocks
-        log(f"Removed to make room: {path}")
-    stat = os.statvfs(CACHE_DATA)
-    return used + size <= limit and size < stat.f_bavail * stat.f_frsize
+            if os.path.dirname(old) != ANDROID_DATA:
+                try:
+                    os.rmdir(os.path.dirname(old))
+                except OSError:
+                    pass
+            used -= blocks
+            log(f"Removed to make room: {old}")
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
 
 
 def fetch_extra_data(sha256, name, url, size, log=print):
@@ -559,12 +608,12 @@ def fetch_extra_data(sha256, name, url, size, log=print):
 
     class Redirects(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
+            check_publisher(newurl, redirected=True)
             check_source_url(newurl)
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
+    check_publisher(url)
     check_source_url(url)
-    if not make_room(size, log):
-        raise ValueError("no room in the cache")
     directory = os.path.join(EXTRA_DATA, sha256)
     os.makedirs(directory, mode=0o755, exist_ok=True)
     temporary = os.path.join(directory, f".fetch-{os.getpid()}-{threading.get_ident()}")
@@ -574,7 +623,9 @@ def fetch_extra_data(sha256, name, url, size, log=print):
     digest = hashlib.sha256()
     received = 0
     try:
-        with opener.open(request, timeout=60) as response, open(temporary, "wb") as f:
+        with reserved_room(size), opener.open(request, timeout=60) as response, open(temporary, "wb") as f:
+            if response.headers.get("Content-Length") not in (None, str(size)):
+                raise ValueError(f"{url} has {response.headers['Content-Length']} bytes, not {size}")
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
@@ -584,12 +635,12 @@ def fetch_extra_data(sha256, name, url, size, log=print):
                     raise ValueError(f"{url} is larger than {size} bytes")
                 digest.update(chunk)
                 f.write(chunk)
-        if received != size:
-            raise ValueError(f"{url} has {received} bytes, not {size}")
-        if digest.hexdigest() != sha256:
-            raise ValueError(f"{url} has the SHA-256 {digest.hexdigest()}, not {sha256}")
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, extra_data_path(sha256, name))
+            f.flush()
+            if received != size:
+                raise ValueError(f"{url} has {received} bytes, not {size}")
+            if digest.hexdigest() != sha256:
+                raise ValueError(f"{url} has the SHA-256 {digest.hexdigest()}, not {sha256}")
+            keep_download(temporary, extra_data_path(sha256, name), log)
     finally:
         try:
             os.remove(temporary)
@@ -658,6 +709,10 @@ def start_extra_data_fetcher(log=print):
         do_HEAD = do_GET
 
     os.makedirs(EXTRA_DATA, mode=0o755, exist_ok=True)
+    for root, _dirs, names in os.walk(EXTRA_DATA):
+        for name in names:
+            if name.startswith(".fetch-"):  # of a download the last stop cut off
+                os.remove(os.path.join(root, name))
     server = ThreadingHTTPServer(("127.0.0.1", FETCH_PORT), Fetcher)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()

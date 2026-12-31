@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -32,6 +33,7 @@ sys.path[:0] = [os.path.join(REPO, "server"), os.path.join(REPO, "system/usr/lib
 import goldfish_cache as gc  # noqa: E402
 
 CHECK_SOURCE_URL = gc.check_source_url
+CHECK_PUBLISHER = gc.check_publisher
 
 FP_A, FP_B = "a" * 64, "b" * 64
 
@@ -371,12 +373,16 @@ class ExtraDataTest(unittest.TestCase):
         self.data = os.urandom(5000)
         self.sha = hashlib.sha256(self.data).hexdigest()
         data = self.data
+        test, self.asked, self.go = self, [], threading.Event()
+        self.go.set()
 
         class Origin(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
             def do_GET(self):
+                test.asked.append(self.path)
+                test.go.wait(10)
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -390,7 +396,8 @@ class ExtraDataTest(unittest.TestCase):
                    mock.patch.object(gc, "EXTRA_DATA", self.dir + "/extra-data"),
                    mock.patch.object(gc, "ANDROID_DATA", self.dir + "/android"),
                    mock.patch.object(gc, "FETCH_PORT", 0),
-                   mock.patch.object(gc, "check_source_url", lambda url: None)]
+                   mock.patch.object(gc, "check_source_url", lambda url: None),
+                   mock.patch.object(gc, "check_publisher", lambda url, redirected=False: None)]
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
@@ -435,6 +442,73 @@ class ExtraDataTest(unittest.TestCase):
         for url in ("http://example.org/a", "https://127.0.0.1/a", "https://192.168.1.5/a", "file:///etc/passwd"):
             with self.assertRaises(ValueError):
                 CHECK_SOURCE_URL(url)
+
+    def test_only_the_publishers_of_the_apps(self):
+        """The addresses the build found for the apps' own files."""
+        hosts = self.dir + "/required-hosts.json"
+        with open(hosts, "w", encoding="utf-8") as f:
+            json.dump({"sources": [
+                {"name": "Flathub", "role": "apps", "hosts": [{"host": "dl.flathub.org"}]},
+                {"name": "dl.flatpark.org", "role": "apps", "extra_data": ["https://github.com/school/office/"],
+                 "hosts": [{"host": "github.com"}, {"host": "release-assets.githubusercontent.com"}]}]}, f)
+        load = gc.goldfish_hosts.load_sources
+        with mock.patch.object(gc.goldfish_hosts, "load_sources", lambda: load(hosts)):
+            CHECK_PUBLISHER("https://github.com/school/office/releases/download/v2/office.tar.gz")
+            CHECK_PUBLISHER("https://release-assets.githubusercontent.com/x?sig=1", redirected=True)
+            for url, redirected in (("https://github.com/school/office2/a.deb", False),
+                                    ("https://github.com/school/office/../../other/a.deb", False),
+                                    ("https://github.com/school/office/%2e%2e/%2e%2e/other/a.deb", False),
+                                    ("https://github.com.example.org/school/office/a.deb", False),
+                                    ("https://release-assets.githubusercontent.com/x", False),
+                                    ("https://example.org/a.deb", True), ("https://github.com:8443/a", True)):
+                with self.assertRaises(ValueError, msg=url):
+                    CHECK_PUBLISHER(url, redirected)
+        with mock.patch.object(gc.goldfish_hosts, "load_sources", lambda: None), self.assertRaises(ValueError):
+            CHECK_PUBLISHER("https://github.com/school/office/a.deb")
+        with mock.patch.object(gc, "check_publisher", CHECK_PUBLISHER):
+            self.assertEqual(self.get(self.sha, "app.deb", self.url, len(self.data))[0], 502)
+        self.assertEqual(self.asked, [])
+
+    def test_space_is_reserved_for_all_downloads_together(self):
+        """Many requests at the same time cannot get more than the limit."""
+        self.go.clear()
+        with mock.patch.object(gc, "max_size_gib", lambda: 3.5 * len(self.data) / 2 ** 30):
+            threads = [threading.Thread(target=self.get, args=(f"{i:064x}", "a", self.url, len(self.data)))
+                       for i in range(12)]
+            for thread in threads:
+                thread.start()
+            for _ in range(100):
+                if len(self.asked) >= 3 and sum(t.is_alive() for t in threads) == 3:
+                    break
+                time.sleep(0.05)
+            self.assertEqual((len(self.asked), sum(t.is_alive() for t in threads)), (3, 3))
+            self.go.set()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(gc.RESERVED, {})
+
+    def test_old_files_go_only_for_a_checked_one(self):
+        old = f"{self.dir}/extra-data/{'1' * 64}/old.deb"
+        os.makedirs(os.path.dirname(old))
+        with open(old, "wb") as f:
+            f.write(bytes(8192))
+        os.utime(old, (1, 1))
+        with mock.patch.object(gc, "max_size_gib", lambda: 12000 / 2 ** 30):
+            self.assertEqual(self.get("0" * 64, "app.deb", self.url, len(self.data))[0], 502)
+            self.assertEqual(self.get(self.sha, "app.deb", self.url, 11000)[0], 502)
+            self.assertTrue(os.path.exists(old))
+            self.assertEqual(self.get(self.sha, "app.deb", self.url, len(self.data))[0], 200)
+        self.assertFalse(os.path.exists(os.path.dirname(old)))
+        self.assertEqual(os.listdir(self.dir + "/extra-data"), [self.sha])
+
+    def test_what_a_stop_cut_off_goes(self):
+        rest = f"{self.dir}/extra-data/{self.sha}/.fetch-1-2"
+        os.makedirs(os.path.dirname(rest))
+        with open(rest, "wb") as f:
+            f.write(b"x")
+        gc.start_extra_data_fetcher(log=lambda text: None).server_close()
+        self.assertFalse(os.path.exists(rest))
+
 
 if __name__ == "__main__":
     unittest.main()
