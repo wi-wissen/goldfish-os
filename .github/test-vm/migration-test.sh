@@ -23,7 +23,8 @@
 #    stage it, as on a device at a school, and restarts.
 # 3. Checks that nothing the device does changed: the same name, the same
 #    Wi-Fi connection (password, hidden), bookmarks, wallpaper, admin
-#    password and boot menu password, guest logged in; version 1: the
+#    password and boot menu password, guest logged in, admin without the
+#    group wheel; version 1: the
 #    settings are now device.json, network.json and desktop.json in
 #    /etc/goldfish/config (device.env kept as device.env.migrated); current
 #    release: /etc/goldfish/config is unchanged. After another restart the
@@ -287,10 +288,13 @@ pass "the shared account schule is guest after the update, with the same user ID
 wait_for_desktop
 sleep 20
 screenshot after-desktop.png
+# The one change that is meant: admin has no root rights any more.
+grep -qx 'admin wheel' <<< "$before" || fail "admin was not in the group wheel before the update (before-state.txt)"
+before=$(sed 's/^admin wheel$/admin/' <<< "$before")
 after=$(device_state)
 echo "$after" | tee "$artifacts/after-state.txt"
 diff <(echo "$before") <(echo "$after") || fail "the update changed the device's state (before-state.txt, after-state.txt)"
-pass "after the update to ${new_version}: the same name, Wi-Fi connection (file checksum, hidden), bookmarks, wallpaper, boot menu password and admin groups; admin logs in with its password; guest is logged in"
+pass "after the update to ${new_version}: the same name, Wi-Fi connection (file checksum, hidden), bookmarks, wallpaper and boot menu password; admin is no longer in the group wheel and logs in with its password; guest is logged in"
 
 if [ "$from_v1" = yes ]; then
     vm_root "ls -la /etc/goldfish /etc/goldfish/config; cat /etc/goldfish/config/*.json" | tee "$artifacts/after-etc-goldfish.txt"
