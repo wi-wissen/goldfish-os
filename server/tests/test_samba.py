@@ -210,6 +210,39 @@ class RealSamba(unittest.TestCase):
             self.assertNotIn("Aufsatz", out)
             self.assertIn("NT_STATUS_", out, dialect)
 
+    def test_end_connections(self):
+        """A changed password ends the drives on other devices, not those on the device it was changed on."""
+        sys.path[:0] = [os.path.join(os.path.dirname(ga.__file__), "../classroom")]
+        import goldfish_server_accounts as gsa
+        server = self.smbd()
+        subprocess.run(["ip", "address", "add", "10.9.9.1/32", "dev", "lo"], check=True)
+        self.addCleanup(subprocess.run, ["ip", "address", "del", "10.9.9.1/32", "dev", "lo"])
+        clients = {}
+        for user, address in (("paula.beispiel", "127.0.0.1"), ("paula.beispiel", "10.9.9.1"), ("konrad.beispiel", "10.9.9.1")):
+            clients[user, address] = subprocess.Popen(
+                ["smbclient", f"//{address}/schule", "-s", "/dev/null", "-U", f"{user}%{PASSWORD}"],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def signed_in():
+            sessions = json.loads(run("smbstatus", "-s", server.conf, "--processes", "--json").stdout).get("sessions", {})
+            return sorted((s["username"], s["remote_machine"]) for s in sessions.values())
+
+        def until(wanted):
+            for _ in range(100):
+                if signed_in() == sorted(wanted):
+                    break
+                time.sleep(0.05)
+            self.assertEqual(signed_in(), sorted(wanted))
+        until(clients)
+        samba = gsa.Samba(self.store)
+        samba.run = lambda args: run(*args[3:4], "-s", server.conf, *args[4:]) if args[3] == "smbstatus" else run(*args[3:])
+        samba.end_connections("paula.beispiel", {"10.9.9.1"})
+        until([key for key in clients if key != ("paula.beispiel", "127.0.0.1")])
+        samba.end_connections("paula.beispiel")
+        until([("konrad.beispiel", "10.9.9.1")])
+        for client in clients.values():
+            client.communicate(b"")
+
     def on_the_wire(self):
         """What the network carries while a client that asks for no encryption writes and reads a file."""
         with open(self.dir + "/Aufsatz.txt", "w") as f:

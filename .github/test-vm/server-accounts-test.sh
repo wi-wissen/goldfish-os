@@ -25,7 +25,8 @@
 #       teacher's account, for deleting and every other call; the reset is
 #       in the log; the pupil signs in with the new first password; a pupil
 #       session is refused entirely
-#   15. "Passwort ändern" in the menu next to the clock: new works, old not
+#   15. "Passwort ändern" in the menu next to the clock: new works, old not,
+#       the account's other connections end
 #   16. permission matrix over SMB (write per folder, no foreign own folder);
 #       without signing in Samba shows no names (16b); only SMB 3.1.1,
 #       encrypted (16c)
@@ -408,6 +409,18 @@ pass "teacher mode: the app lists the three Schüler:innen, by default only thos
 log "S4 check 15: Passwort ändern in the menu next to the clock"
 new_dora="Dora$(openssl rand -hex 4)z"
 keep_secret "$new_dora"
+# The same account signed in elsewhere (here: the runner) with the old password.
+printf 'username=dora.lehrbeispiel\npassword=%s\n' "$own_dora" > "$work/smb-elsewhere"
+chmod 600 "$work/smb-elsewhere"
+{ echo ls; sleep 180; } | timeout 200 smbclient "//${server_ip}/schule" -A "$work/smb-elsewhere" -m SMB3 > "$artifacts/s4-15-elsewhere.txt" 2>&1 &
+elsewhere=$!
+dora_connections() { # the addresses dora.lehrbeispiel is connected from
+    vm_root server "podman exec goldfish-samba smbstatus --processes --json" |
+        jq -r '.sessions[] | select(.username == "dora.lehrbeispiel") | .remote_machine' | sort -u
+}
+for _ in $(seq 10); do [ "$(dora_connections | wc -l)" -ge 2 ] && break; sleep 1; done
+dora_connections > "$artifacts/s4-15-connections.txt"
+[ "$(wc -l < "$artifacts/s4-15-connections.txt")" -ge 2 ] || fail "dora.lehrbeispiel is not connected from two places (s4-15-connections.txt)"
 since=$(vm_ssh device date +%s)
 shot s4-indicator.png
 if xy=$(python3 "$here/netdrives-tool.py" dot "$artifacts/s4-indicator.png" green); then
@@ -437,8 +450,13 @@ nd_journal "$since" > "$artifacts/s4-15-journal.txt"
 grep -q "password changed at Schulserver" "$artifacts/s4-15-journal.txt" || fail "the password was not changed (s4-15-journal.txt)"
 smb_reads dora.lehrbeispiel "$new_dora" dora.lehrbeispiel || fail "the new password of dora.lehrbeispiel does not work over SMB"
 smb dora.lehrbeispiel "$own_dora" dora.lehrbeispiel ls | grep -q NT_STATUS_LOGON_FAILURE || fail "the old password of dora.lehrbeispiel still works over SMB"
+dora_connections > "$artifacts/s4-15-connections-after.txt"
+[ "$(cat "$artifacts/s4-15-connections-after.txt")" = "${ip[device]}" ] ||
+    fail "after the password change dora.lehrbeispiel is not connected from the device alone (s4-15-connections-after.txt)"
+kill "$elsewhere" 2> /dev/null || true
+rm -f "$work/smb-elsewhere"
 own_dora=$new_dora
-pass "Passwort ändern in the menu next to the clock (meine-dateien-menu.png, meine-dateien-passwort-aendern.png): the new password works over SMB, the old one not"
+pass "Passwort ändern in the menu next to the clock (meine-dateien-menu.png, meine-dateien-passwort-aendern.png): the new password works over SMB, the old one not, and only the device it was changed on stays connected"
 
 log "S4 check 15b: the pupil signs in with the new first password; a pupil session is refused"
 own_ali2="Neu$(openssl rand -hex 4)y"

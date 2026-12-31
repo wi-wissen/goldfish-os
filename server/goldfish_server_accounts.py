@@ -170,15 +170,16 @@ class Samba:
         self.mount_state()
         return result.returncode == 0
 
-    def end_connections(self, username):
-        """Ends the smbd processes that serve USERNAME (signing in ends at once)."""
+    def end_connections(self, username, keep=()):
+        """Ends the smbd processes that serve USERNAME (signing in ends at
+        once), except those for a device with one of the addresses KEEP."""
         result = self.run(["podman", "exec", CONTAINER, "smbstatus", "--processes", "--json"])
         try:
             sessions = json.loads(result.stdout or "{}").get("sessions", {})
         except ValueError:
             return
         for session in sessions.values():
-            if session.get("username") == username:
+            if session.get("username") == username and str(session.get("remote_machine")).split("%")[0] not in keep:
                 pid = str(session.get("server_id", {}).get("pid", ""))
                 if pid.isdigit():
                     self.run(["podman", "exec", CONTAINER, "kill", "-TERM", pid])
@@ -340,9 +341,14 @@ class AccountService:
         except ga.AccountError:
             return None, None
 
-    def _end_sessions(self, account_id):
-        self.sessions = {k: v for k, v in self.sessions.items() if v.get("account") != account_id}
+    def _end_sessions(self, account_id, but=None):
+        self.sessions = {k: v for k, v in self.sessions.items() if v.get("account") != account_id or v is but}
         self._save_sessions()
+
+    def _addresses(self, device, address):
+        """The addresses of DEVICE: the one it asks from, and those of its last report."""
+        inventory = (self.devices.inventory(device) if self.devices else None) or {}
+        return {address.removeprefix("::ffff:").split("%")[0], *str(inventory.get("ip_addresses", "")).replace(",", " ").split()}
 
     def remove_device(self, device_id):
         """A device leaves the school (lost, or no longer in use): its
@@ -410,17 +416,17 @@ class AccountService:
 
     # --- The persons' API ----------------------------------------------------------------
 
-    def handle(self, path, data, device, device_name=""):
-        """One request of a paired device: (HTTP status, answer)."""
+    def handle(self, path, data, device, device_name="", address=""):
+        """One request of a paired device at ADDRESS: (HTTP status, answer)."""
         if data is None:
             return 400, {"error": "bad request"}
-        status, answer = self._handle(path, data, device, device_name)
+        status, answer = self._handle(path, data, device, device_name, address)
         if answer.get("error") == "wrong":
             # Only this request waits: the lock is free again.
             time.sleep(1)
         return status, answer
 
-    def _handle(self, path, data, device, device_name):
+    def _handle(self, path, data, device, device_name, address):
         with self.lock:
             if path == "/v1/account/signin":
                 return self.sign_in(data, device, device_name)
@@ -428,7 +434,7 @@ class AccountService:
             if account is None:
                 return 401, {"error": "not signed in"}
             if path == "/v1/account/password":
-                return self.change_password(entry, account, data, device_name)
+                return self.change_password(entry, account, data, device_name, address)
             if path == "/v1/account/signout":
                 self.sessions.pop(_digest(data["session"]), None)
                 self._save_sessions()
@@ -499,7 +505,7 @@ class AccountService:
         return 200, self._person(account, {"session": token, "state": "active",
                                            "drives": self.store.drives(account)})
 
-    def change_password(self, entry, account, data, device_name):
+    def change_password(self, entry, account, data, device_name, address):
         new = data.get("new_password")
         try:
             ga.check_new_password(new)
@@ -515,8 +521,11 @@ class AccountService:
                 return 403, {"error": "wrong"}
         self.store.set_password(account, new)
         entry["state"] = "active"
-        self._save_sessions()
+        # Whoever else is signed in with the old password is signed out: sessions and drives.
+        self._end_sessions(account["id"], but=entry)
         self.save()
+        if self.samba:
+            self.samba.end_connections(account["username"], self._addresses(entry["device"], address))
         log(f"{account['username']} set a new password on {device_name}.")
         return 200, {"ok": True, "state": "active", "drives": self.store.drives(account)}
 

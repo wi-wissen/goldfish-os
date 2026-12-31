@@ -64,6 +64,7 @@ accounts, folders and Samba (requests under /v1/account/ and /v1/teacher/,
 the admin's local socket) in goldfish_server_accounts.py.
 """
 
+import collections
 import ctypes
 import errno
 import ctypes.util
@@ -103,6 +104,10 @@ FAIL_WINDOW = 600          # seconds
 FAIL_PER_ADDRESS = 5
 FAIL_TOTAL = 20
 PASSWORD_CHECKS = 2        # admin passwords checked at the same time
+# Connections at the same time, each a thread and ended by the server after
+# its answer; more are closed at once and the device asks again later.
+MAX_CONNECTIONS = 512
+MAX_CONNECTIONS_PER_ADDRESS = 32
 SELF_REFRESH = 3600        # seconds between the server's own inventory entries
 CACHE_REFRESH = 600        # seconds between the cache's disk usage and certificate checks
 
@@ -596,7 +601,7 @@ class Handler(BaseHTTPRequestHandler):
         if device is None:
             self.answer(401, {"error": "not paired"})
             return
-        status, answer = accounts.handle(self.path, self.data, device[0], device[1])
+        status, answer = accounts.handle(self.path, self.data, device[0], device[1], self.client_address[0])
         self.answer(status, answer)
 
     def classroom_certificate(self, address):
@@ -758,6 +763,39 @@ class Server(ThreadingHTTPServer):
         # IPv4 and IPv6 on one socket.
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         super().server_bind()
+
+    def __init__(self, *args):
+        self.places, self.places_lock = collections.Counter(), threading.Lock()
+        super().__init__(*args)
+
+    def process_request(self, request, client_address):
+        # Each connection is a thread: no more than the device can carry, and
+        # one address cannot take the places of all others.
+        address = client_address[0]
+        with self.places_lock:
+            full = self.places[address] >= MAX_CONNECTIONS_PER_ADDRESS or self.places.total() >= MAX_CONNECTIONS
+            if not full:
+                self.places[address] += 1
+        if full:
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except RuntimeError:        # no thread to be had
+            self.free_place(address)
+            self.shutdown_request(request)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.free_place(client_address[0])
+
+    def free_place(self, address):
+        with self.places_lock:
+            self.places[address] -= 1
+            if self.places[address] <= 0:
+                del self.places[address]
 
     def handle_error(self, request, client_address):
         # A client that went away (for example one that only read the

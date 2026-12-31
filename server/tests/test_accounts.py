@@ -135,6 +135,26 @@ class SignIn(Base):
         self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 403)
         self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="anderes-456")[0], 200)
 
+    def test_change_signs_the_others_out(self):
+        self.first_sign_in(self.pupil)
+        self.first_sign_in(self.teacher, "lehrer-789")
+        teacher = self.call("/v1/account/signin", username="konrad.beispiel", password="lehrer-789")[1]
+        mine, other = [self.call("/v1/account/signin", device=device, username="paula.beispiel",
+                                  password="geheim-123")[1] for device in ("dev1", "dev2")]
+        old = self.call("/v1/account/signin", device="dev1", username="paula.beispiel", password="geheim-123")[1]
+        ended = []
+        self.service.devices = mock.Mock(inventory=lambda device: {"dev1": {"ip_addresses": "10.0.0.7 fd00::7"}}[device])
+        self.service.samba = mock.Mock(end_connections=lambda name, keep: ended.append((name, keep)))
+        self.addCleanup(setattr, self.service, "samba", None)
+        status, _ = self.service.handle("/v1/account/password", {"session": mine["session"], "old_password": "geheim-123",
+                                                                 "new_password": "anderes-456"}, "dev1", "r1", "::ffff:10.0.0.8")
+        self.assertEqual(status, 200)
+        self.assertEqual(ended, [("paula.beispiel", {"10.0.0.8", "10.0.0.7", "fd00::7"})])
+        self.assertEqual(self.call("/v1/account/drives", device="dev1", session=mine["session"])[0], 200)
+        self.assertEqual(self.call("/v1/account/drives", device="dev2", session=other["session"])[0], 401)
+        self.assertEqual(self.call("/v1/account/drives", device="dev1", session=old["session"])[0], 401)
+        self.assertEqual(self.call("/v1/account/drives", session=teacher["session"])[0], 200)
+
     def test_lock_after_five(self):
         self.first_sign_in(self.pupil)
         for _ in range(4):

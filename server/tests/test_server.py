@@ -27,6 +27,7 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -651,6 +652,56 @@ class SchoolServerTest(unittest.TestCase):
         admin.rekey.finish()
         self.assertFalse(admin.rekey.state()["active"])
         self.assertNotIn(device, admin.rekey.without_removed(old_backup))
+
+    def test_7c_connections(self):
+        """Who opens many connections and says nothing takes neither the places of others nor all of the server's."""
+        def hold(count, port):
+            sockets = [socket.create_connection(("127.0.0.1", port), 5) for _ in range(count)]
+            self.addCleanup(lambda: [s.close() for s in sockets])
+            time.sleep(0.3)
+            kept = 0
+            for s in sockets:
+                s.settimeout(0.01)
+                try:
+                    kept += s.recv(1) != b""
+                except TimeoutError:
+                    kept += 1
+                except OSError:
+                    pass
+            return kept, sockets
+
+        def free(server):
+            for _ in range(100):
+                if not server.places:
+                    return True
+                time.sleep(0.05)
+            return False
+        self.assertTrue(free(self.server))
+        kept, sockets = hold(server_mod.MAX_CONNECTIONS_PER_ADDRESS + 40, gs.PORT)
+        self.assertEqual(kept, server_mod.MAX_CONNECTIONS_PER_ADDRESS)
+        real = server_mod.Server.process_request
+
+        def elsewhere(server, request, client):     # everybody comes from 127.0.0.1 here
+            real(server, request, ("192.0.2.9", client[1]))
+        with mock.patch.object(server_mod.Server, "process_request", elsewhere):
+            self.assertTrue(gs.fetch_certificate("127.0.0.1", timeout=5))
+        for s in sockets:
+            s.close()
+        self.assertTrue(free(self.server), self.server.places)
+        # All together: from many addresses, up to MAX_CONNECTIONS.
+        number = iter(range(10000))
+        with mock.patch.object(server_mod.Server, "process_request",
+                               lambda server, request, client: real(server, request, (str(next(number)), client[1]))), \
+                mock.patch.object(server_mod, "MAX_CONNECTIONS", 60):
+            kept, sockets = hold(100, gs.PORT)
+            self.assertEqual(kept, 60)
+            for s in sockets:
+                s.close()
+            self.assertTrue(free(self.server))
+        with mock.patch.object(server_mod.threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+            self.assertEqual(hold(1, gs.PORT)[0], 0)
+        self.assertTrue(free(self.server))
+        self.assertTrue(gs.fetch_certificate("127.0.0.1", timeout=5))
 
     def test_14_the_server_stays(self):
         self.assertIsNone(self.server.devices.remove(gs.device_id()))

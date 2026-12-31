@@ -26,6 +26,7 @@ turns the old layout's extensions off; "on" writes the whole layout
 Layout null is the device's own layout (goldfish_config.booted_layout):
 "on" removes the file.
 
+A request of more than MAX_LINE bytes ends the connection without an answer.
 Each answer: {"result": "ok" | "error"[, "layout"]}. An answer after which
 files of the database changed names them, "account_db": ["50-account"],
 as "dconf update" only tells the session's programs that writability may
@@ -46,6 +47,7 @@ import goldfish_appearance as looks  # noqa: E402
 import goldfish_config as config  # noqa: E402
 
 ALLOWED_USERS = ("guest", "root")
+MAX_LINE = 1024     # bytes of one request
 ACCOUNT_DB = "/run/goldfish/dconf/goldfish-account.d"     # /etc/dconf/db/goldfish-account links here
 
 
@@ -127,18 +129,22 @@ def main():
     connection = socket.socket(fileno=0)   # the connection systemd accepted (Accept=yes)
     if not peer_allowed(connection):
         return 1
-    stream = connection.makefile("rw", encoding="utf-8")
-    for line in stream:
+    stream = connection.makefile("rwb")
+    while line := stream.readline(MAX_LINE + 1):
+        if len(line) > MAX_LINE:
+            # No request of Meine Dateien; the rest is not even read.
+            print("request too long", file=sys.stderr)
+            return 1
         changed = set()
         try:
-            request = json.loads(line) if len(line) <= 1024 else None
+            request = json.loads(line)
             answer = handle(request, changed) if isinstance(request, dict) else {"result": "error"}
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, RecursionError) as error:
             print(f"request not applied: {error}", file=sys.stderr)
             answer = {"result": "error"}
         if changed:
             answer["account_db"] = sorted(changed)
-        stream.write(json.dumps(answer) + "\n")
+        stream.write(json.dumps(answer).encode() + b"\n")
         stream.flush()
     return 0
 
