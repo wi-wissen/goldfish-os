@@ -890,7 +890,9 @@ class Store:
             "globals": {"goldfish": {"options": {
                 "security": "user", "server min protocol": "SMB2", "load printers": "no", "printing": "bsd",
                 "printcap name": "/dev/null", "disable spoolss": "yes", "map to guest": "Never",
-                "unix password sync": "no", "guest ok": "no", "server string": "Schulserver"}}},
+                "unix password sync": "no", "guest ok": "no", "server string": "Schulserver",
+                # No names of accounts, groups or shares without signing in.
+                "restrict anonymous": "2"}}},
             "shares": shares,
             "users": {"all_entries": [{"name": a["username"], "uid": a["uid"], "gid": GID_ALL,
                                        "nt_hash": a["nt_hash"]} for a in users]},

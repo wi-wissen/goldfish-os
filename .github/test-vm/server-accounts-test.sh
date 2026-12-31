@@ -26,7 +26,8 @@
 #       in the log; the pupil signs in with the new first password; a pupil
 #       session is refused entirely
 #   15. "Passwort ändern" in the menu next to the clock: new works, old not
-#   16. permission matrix over SMB (write per folder, no foreign own folder)
+#   16. permission matrix over SMB (write per folder, no foreign own folder);
+#       without signing in Samba shows no names (16b)
 #   17. five wrong passwords block an account on that device for five
 #       minutes; a reset lifts the block at once; a reset password expires
 #       at midnight
@@ -41,7 +42,7 @@
 #       files get the folder's owner and mode, nothing is deleted
 #   23. the role switched off: server and Samba stop, 445/tcp closed
 #
-# Needs on the runner: smbclient, tesseract-ocr(-deu), python3-pil (text on
+# Needs on the runner: smbclient (with rpcclient), tesseract-ocr(-deu), python3-pil (text on
 # screenshots and clicks, netdrives-tool.py) and the USB tablet and QMP socket
 # start_vm gives each VM.
 
@@ -479,6 +480,20 @@ check_cell dora.lehrbeispiel "$own_dora" "$s7b" -
 check_cell dora.lehrbeispiel "$own_dora" schule rw
 echo "$matrix" > "$artifacts/s4-16-matrix.txt"
 pass "permission matrix over SMB (s4-16-matrix.txt): own folder rw, foreign own folder none, class 7a rw for its members, 7b none, Chor (Lehrer:innen write) r for the Schüler:in and rw for the Lehrer:in, Schule r and rw"
+
+log "S4 check 16b: no names over SMB without signing in"
+{
+    for command in enumdomusers querydispinfo enumdomgroups netshareenumall "lookupnames ali.beispiel" "lookupsids S-1-22-1-200000"; do
+        echo "\$ ${command%% *}"
+        timeout 60 rpcclient -U % -c "$command" "$server_ip" || true
+    done
+    echo "\$ list"
+    timeout 60 smbclient -N -L "//${server_ip}" || true
+} > "$artifacts/s4-16b-anonymous.txt" 2>&1
+grep -q 'NT_STATUS_' "$artifacts/s4-16b-anonymous.txt" || fail "rpcclient got no answer of Samba (s4-16b-anonymous.txt)"
+grep -i 'beispiel\|muster\|probe\|gf-\|Unix User\|netname:\|Sharename' "$artifacts/s4-16b-anonymous.txt" &&
+    fail "Samba shows names without signing in (s4-16b-anonymous.txt)"
+pass "without signing in, Samba's container shows no name of an account, group or share (s4-16b-anonymous.txt)"
 
 # --- 17. Lock and expiry --------------------------------------------------------------------
 
