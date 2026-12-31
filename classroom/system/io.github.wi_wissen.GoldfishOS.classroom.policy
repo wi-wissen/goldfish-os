@@ -13,8 +13,8 @@
   <action id="io.github.wi_wissen.GoldfishOS.classroom">
     <description>View, control, lock and switch the devices of a room</description>
     <description xml:lang="de">Geräte eines Raums ansehen, steuern, sperren und schalten</description>
-    <message>Authentication is required to open the room overview</message>
-    <message xml:lang="de">Zum Öffnen der Raumübersicht ist eine Anmeldung nötig</message>
+    <message>The admin password is needed to open the room overview</message>
+    <message xml:lang="de">Zum Öffnen der Raumübersicht ist das Admin-Passwort nötig</message>
     <icon_name>io.github.wi_wissen.GoldfishOS.Classroom</icon_name>
     <defaults>
       <allow_any>no</allow_any>

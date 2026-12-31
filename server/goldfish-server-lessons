@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# The app "Schulserver" with the admin password (polkit action
+# io.github.wi_wissen.GoldfishOS.server-lessons): the devices, and new
+# passwords for Schüler:innen. A program of its own, because pkexec tells the
+# actions apart by the program; goldfish-server-admin --lessons refuses
+# everything else.
+exec /usr/libexec/goldfish-server/goldfish-server-admin --lessons

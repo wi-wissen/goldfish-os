@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
-<!-- Lets "Device setup" apply the settings as root after asking for the
-     admin password (pkexec). The admin account's answer is remembered for a
-     few minutes (auth_admin_keep); the shared account guest is asked every
-     time (09-goldfish-device-setup.rules). -->
+<!-- Lets "Device setup" apply the settings as root after asking for a
+     password (pkexec): the main password (root) for device-setup, the admin
+     password for lessons-setup, whose program refuses everything but
+     desktop.json and apps.json (whose password: 10-goldfish.rules). GNOME's
+     dialog calls root "Administrator", so the message says which password is
+     meant. The admin account's answer is remembered for a few minutes
+     (auth_admin_keep); the shared account guest is asked every time
+     (09-goldfish-device-setup.rules). -->
 <policyconfig>
   <vendor>Goldfish OS</vendor>
   <action id="io.github.wi_wissen.GoldfishOS.device-setup">
     <description>Change the device settings</description>
     <description xml:lang="de">Geräteeinstellungen ändern</description>
-    <message>Authentication is required to change the device settings. If somebody else was at this device before you, log out first.</message>
-    <message xml:lang="de">Zum Ändern der Geräteeinstellungen ist eine Anmeldung nötig. War vorher jemand anderes am Gerät, zuerst abmelden.</message>
+    <message>The main password is needed to change the device settings</message>
+    <message xml:lang="de">Zum Ändern der Geräteeinstellungen ist das Hauptpasswort nötig</message>
     <icon_name>goldfish-os</icon_name>
     <defaults>
       <allow_any>no</allow_any>
@@ -19,5 +23,18 @@
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/goldfish/goldfish-apply-setup</annotate>
+  </action>
+  <action id="io.github.wi_wissen.GoldfishOS.lessons-setup">
+    <description>Change the desktop and the apps</description>
+    <description xml:lang="de">Desktop und Apps ändern</description>
+    <message>The admin password is needed to change the desktop and the apps</message>
+    <message xml:lang="de">Zum Ändern von Desktop und Apps ist das Admin-Passwort nötig</message>
+    <icon_name>goldfish-os</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/goldfish/goldfish-apply-lessons</annotate>
   </action>
 </policyconfig>

@@ -202,7 +202,8 @@ done
 cp "$repo/installer/stick/config-editor.html" "$work/goldfish/examples/config-editor.html"
 mkdir -p "$work/example-check"
 cp "$work/goldfish/examples/"*.json "$work/example-check/"
-sed -i 's/"change-me"/"example-password"/' "$work/example-check/admin.json"
+sed -i -e 's/"password": "change-me"/"password": "example-password"/' \
+    -e 's/"root_password": "change-me"/"root_password": "example-main-password"/' "$work/example-check/admin.json"
 # classroom.json: a throwaway key in place of its placeholder "generate-me".
 ssh-keygen -q -t ed25519 -N "" -C example -f "$work/example-key"
 python3 -I -c 'import json, sys; json.dump({"version": 1, "private_key": open(sys.argv[1]).read()}, open(sys.argv[2], "w"))' \

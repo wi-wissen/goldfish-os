@@ -25,8 +25,8 @@ counted by themselves, per address only, so that wrong admin passwords never
 stop the pairing with the key. Without a key in its own server.json the
 server refuses this way of pairing.
 
-Pairing in Device setup: POST /v1/pair with the admin password of this device (checked
-against the admin account's password hash with libcrypt). A wrong password
+Pairing in Device setup: POST /v1/pair with the main password of this device (checked
+against root's password hash with libcrypt). A wrong password
 pairs nothing; after 5 wrong attempts from one address within 10 minutes,
 or 20 from anywhere, further attempts are refused (429) until the window
 has passed. An attempt counts before its password is checked and is given
@@ -99,7 +99,7 @@ import goldfish_cache as gc  # noqa: E402
 import goldfish_update as gu  # noqa: E402
 
 APP = "/usr/libexec/goldfish-server/goldfish-server-app"
-ADMIN_USER = "admin"
+MAIN_USER = "root"
 SHADOW = "/etc/shadow"
 FAIL_WINDOW = 600          # seconds
 FAIL_PER_ADDRESS = 5
@@ -224,7 +224,7 @@ _crypt_lock = threading.Lock()
 
 
 def admin_password_ok(password):
-    """True if PASSWORD is the password of the admin account."""
+    """True if PASSWORD is this server's main password (root)."""
     if not isinstance(password, str) or not password or len(password) > 1024:
         return False
     stored = ""
@@ -232,7 +232,7 @@ def admin_password_ok(password):
         with open(SHADOW, encoding="utf-8") as f:
             for line in f:
                 fields = line.rstrip("\n").split(":")
-                if fields[0] == ADMIN_USER and len(fields) > 1:
+                if fields[0] == MAIN_USER and len(fields) > 1:
                     stored = fields[1]
                     break
     except OSError:
@@ -548,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
             with self.server.password_checks:
                 right = admin_password_ok(data.get("password"))
             if not right:
-                log(f"Pairing from {address} refused: wrong admin password.")
+                log(f"Pairing from {address} refused: wrong main password.")
                 time.sleep(1)
                 self.answer(403, {"error": "wrong password"})
                 return

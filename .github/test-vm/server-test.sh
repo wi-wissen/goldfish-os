@@ -282,6 +282,9 @@ ExecStart=
 ExecStart=/usr/bin/echo 'VM test: no system image download, the VM keeps the image under test'
 "
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
+    # sudo for admin, for the test only: on a device admin has no root rights.
+    put_file "$deploy/etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish
     sudo losetup --detach "$loop"
@@ -513,9 +516,9 @@ entry=$(jq -c '.[] | select(.name == "r12-01")' <<< "$found" | head -n 1)
 address=$(jq -r .connect <<< "$entry")
 printf '%s\n%s\n' "$admin_password" "wrong-$admin_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server $(printf '%q' "$address") ${server_fp}" > "$artifacts/6-wrong-password.txt" 2>&1 &&
-    fail "a wrong admin password paired (6-wrong-password.txt)"
-grep -q "Falsches Admin-Passwort\|Wrong admin password" "$artifacts/6-wrong-password.txt" || fail "no message for the wrong admin password (6-wrong-password.txt)"
-[ -z "$(pairing)" ] || fail "a wrong admin password paired"
+    fail "a wrong main password paired (6-wrong-password.txt)"
+grep -q "Falsches Hauptpasswort\|Wrong main password" "$artifacts/6-wrong-password.txt" || fail "no message for the wrong main password (6-wrong-password.txt)"
+[ -z "$(pairing)" ] || fail "a wrong main password paired"
 printf '%s\n%s\n' "$admin_password" "$admin_password" |
     vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup --pair-server $(printf '%q' "$address") ${server_fp}" > "$artifacts/6-pair.txt" 2>&1 ||
     fail "pairing with the admin password failed (6-pair.txt)"

@@ -132,7 +132,8 @@ versions"). In short:
 
 ## Security principles the maintainer stated
 
-- Everything works without a school server; the admin password always gets in.
+- Everything works without a school server; the main password (`root`) always gets in. The
+  admin password opens only what belongs to teaching (SPEC, accounts).
 - A school server switches devices on and off only inside its own network, never
   remotely. A school's admin may see pupils' files, not teachers'. The school authority
   sees disk usage only, never files.

@@ -314,7 +314,7 @@
         <div class="ops">
           <div class="card">
             <h3>Settings as files</h3>
-            <p>Every topic has a small file on the installer stick, for example Wi-Fi, admin password, apps, rooms and printers. An editor in the browser checks the files. Installed devices apply them in <em>Device setup</em>.</p>
+            <p>Every topic has a small file on the installer stick, for example Wi-Fi, passwords, apps, rooms and printers. An editor in the browser checks the files. Installed devices apply them in <em>Device setup</em>.</p>
             <a href="config/">The configuration files</a>
           </div>
           <div class="card">
@@ -440,7 +440,7 @@
           </a>
           <a class="card" href="server/settings/">
             <h3>Distribute settings</h3>
-            <p>Wi-Fi, apps, desktop, rooms, network drives, the school key and the admin password are changed once on the school server. The connected devices fetch the settings by themselves.</p>
+            <p>Wi-Fi, apps, desktop, rooms, network drives, the school key and the passwords are changed once on the school server. The connected devices fetch the settings by themselves.</p>
           </a>
           <a class="card" href="server/connect/">
             <h3>All devices in one list</h3>
@@ -470,7 +470,7 @@
         <ol class="steps">
           <li class="card">
             <h3>Prepare the installer stick</h3>
-            <p>Write the installer to a USB stick. Wi-Fi, admin password and other settings go on it as small files. <a href="config/">An editor in the browser checks them.</a></p>
+            <p>Write the installer to a USB stick. Wi-Fi, passwords and other settings go on it as small files. <a href="config/">An editor in the browser checks them.</a></p>
           </li>
           <li class="card">
             <h3>Install</h3>
@@ -508,7 +508,7 @@
             </ul>
           </div>
         </div>
-        <p class="note">Pupils and teachers work in the shared account. It has no password and cannot install anything. The account admin has a password, keeps its files and can change settings.</p>
+        <p class="note">Pupils and teachers work in the shared account. It has no password and cannot install anything. The account admin has a password and keeps its files. It changes the desktop and the apps. The main password opens everything else.</p>
       </div>
     </section>
 
@@ -549,7 +549,7 @@
             <h3>One stick is enough.</h3>
             <ol class="answer-steps">
               <li><b>Write the network stick.</b> The file has 650 MiB and fits on a stick of 2 GB or more. <a href="install/#choose">Which stick?</a></li>
-              <li><b>Put two files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. Then no device asks for them. <a href="config/">The configuration files</a></li>
+              <li><b>Put two files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the passwords. Then no device asks for them. <a href="config/">The configuration files</a></li>
               <li><b>Start every device from the stick.</b> Enter room and number. The installer does the rest. <a href="install/#questions">The installer's questions</a></li>
             </ol>
           </article>
@@ -559,7 +559,7 @@
             <h3>One stick, and the share comes along.</h3>
             <ol class="answer-steps">
               <li><b>Write the network stick.</b> The file has 650 MiB and fits on a stick of 2 GB or more. <a href="install/#choose">Which stick?</a></li>
-              <li><b>Put three files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. <code>netdrives.json</code> names the address of the share or of the school cloud. <a href="config/netdrives/">netdrives.json</a></li>
+              <li><b>Put three files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the passwords. <code>netdrives.json</code> names the address of the share or of the school cloud. <a href="config/netdrives/">netdrives.json</a></li>
               <li><b>Start every device from the stick.</b> Enter room and number. After that everyone signs in to <em>My files</em> with their existing school account. <a href="install/#questions">The installer's questions</a></li>
             </ol>
           </article>
@@ -570,7 +570,7 @@
             <p class="answer-lead">A few devices do not need a school server yet. The pairing key on the stick keeps the way to it open.</p>
             <ol class="answer-steps">
               <li><b>Write the network stick.</b> The file has 650 MiB and fits on a stick of 2 GB or more. <a href="install/#choose">Which stick?</a></li>
-              <li><b>Put three files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. For <code>server.json</code> click <em>Generate key</em> in the editor. <a href="config/server/">server.json</a></li>
+              <li><b>Put three files on the drive GOLDFISH.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the passwords. For <code>server.json</code> click <em>Generate key</em> in the editor. <a href="config/server/">server.json</a></li>
               <li><b>Start every device from the stick.</b> Enter room and number. When a device becomes the school server later, the others connect by themselves. <a href="server/connect/">Connect devices</a></li>
             </ol>
           </article>
@@ -580,7 +580,7 @@
             <h3>One stick for all devices.</h3>
             <ol class="answer-steps">
               <li><b>Write the full stick.</b> It brings the system along and needs no network for the installation. <a href="install/#choose">Which stick?</a></li>
-              <li><b>Put the settings on the stick once.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the admin password. <code>rooms.json</code> names the rooms and their printers. <a href="config/rooms/">rooms.json</a></li>
+              <li><b>Put the settings on the stick once.</b> <code>network.json</code> holds the Wi-Fi, <code>admin.json</code> the passwords. <code>rooms.json</code> names the rooms and their printers. <a href="config/rooms/">rooms.json</a></li>
               <li><b>Start the devices one after the other.</b> Enter room and number. <code>inventory.csv</code> on the stick collects all devices. <a href="install/#after">The inventory list</a></li>
             </ol>
             <p class="answer-note">Each device applies later changes from the stick in <em>Device setup</em>. With a school server the devices fetch them by themselves.</p>

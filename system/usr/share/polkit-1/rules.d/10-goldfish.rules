@@ -1,7 +1,22 @@
 // Polkit rules of Goldfish OS. Files in this directory are read in name
 // order; "10-" puts these rules before Fedora's own ones.
 
-// What the shared account may not do, not even when someone types the admin
+// Whose password a prompt takes: the admin password (account admin) for what
+// belongs to teaching, the main password (root) for everything else, also for
+// every action of Fedora's programs. One account per action, because GNOME's
+// dialog offers only one of several; the main password gets in with the
+// actions of its own that do the same and more. Fedora's 50-default.rules
+// (the group wheel) is not reached; nobody is in wheel.
+polkit.addAdminRule(function(action, subject) {
+    var lessons = [
+        "io.github.wi_wissen.GoldfishOS.lessons-setup",
+        "io.github.wi_wissen.GoldfishOS.server-lessons",
+        "io.github.wi_wissen.GoldfishOS.classroom"
+    ];
+    return [lessons.indexOf(action.id) >= 0 ? "unix-user:admin" : "unix-user:root"];
+});
+
+// What the shared account may not do, not even when someone types a
 // password into a prompt: everything that would change the system or
 // survive the reset of its home. (Plain ECMAScript 5: polkit's
 // JavaScript engine does not know newer syntax such as "let".)
@@ -20,9 +35,9 @@ polkit.addRule(function(action, subject) {
         "org.freedesktop.sysupdate1.",
         // Firmware updates and firmware settings.
         "org.freedesktop.fwupd.",
-        // Goldfish's own admin actions. Device setup and the room overview
-        // are allowed with the admin password by 09-goldfish-device-setup
-        // .rules and 09-goldfish-classroom.rules, which are read first.
+        // Goldfish's own admin actions. Device setup, the app Schulserver and
+        // the room overview are allowed with a password by the rules
+        // 09-goldfish-*.rules, which are read first.
         "io.github.wi_wissen.GoldfishOS."
     ];
     // Changing the firewall (it would stay changed after the restart).
@@ -73,13 +88,50 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 
-// "Update now": members of wheel (the admin account) may start the update
-// service without typing a password. It only downloads; it never restarts.
+// The account admin on its own desktop: it chooses the apps (any Flatpak,
+// without a password), but the system's packages and firmware take the main
+// password, also where Fedora's rules or the actions themselves ask nobody at
+// the device for one.
+polkit.addRule(function(action, subject) {
+    if (subject.user != "admin") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var apps = [
+        "org.freedesktop.Flatpak.app-install",
+        "org.freedesktop.Flatpak.runtime-install",
+        "org.freedesktop.Flatpak.app-uninstall",
+        "org.freedesktop.Flatpak.runtime-uninstall",
+        "org.freedesktop.Flatpak.modify-repo"
+    ];
+    if (apps.indexOf(action.id) >= 0 && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+    // Its own password too: whoever learned it could lock the school out.
+    if (action.id == "org.freedesktop.accounts.change-own-password") {
+        return polkit.Result.NO;
+    }
+    var main = [
+        "org.projectatomic.rpmostree1.",
+        "org.freedesktop.packagekit.",
+        "org.rpm.dnf.",
+        "org.freedesktop.sysupdate1.",
+        "org.freedesktop.fwupd."
+    ];
+    for (var i = 0; i < main.length; i++) {
+        if (action.id.indexOf(main[i]) == 0) {
+            return subject.local && subject.active ? polkit.Result.AUTH_ADMIN : polkit.Result.NO;
+        }
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+
+// "Update now": the account admin may start the update service without
+// typing a password. It only downloads; it never restarts.
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
         action.lookup("unit") == "goldfish-update.service" &&
         action.lookup("verb") == "start" &&
-        subject.isInGroup("wheel")) {
+        subject.user == "admin") {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

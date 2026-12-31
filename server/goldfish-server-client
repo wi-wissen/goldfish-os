@@ -3,7 +3,7 @@
 
     goldfish-server-client pair ADDRESS FINGERPRINT
         pairs with the server at ADDRESS if its certificate has FINGERPRINT;
-        the server's admin password on stdin. Keeps the token and the
+        the server's main password on stdin. Keeps the token and the
         certificate (/var/lib/goldfish/server/, root only), then reports.
         Device setup ("Mit Server verbinden", through goldfish-apply-setup
         --pair-server) uses it.
@@ -104,7 +104,7 @@ def status(**changes):
 
 
 def pair(address, fingerprint, password):
-    """Pairing with the admin password (Device setup)."""
+    """Pairing with the server's main password (Device setup)."""
     fingerprint = gs.normal_fingerprint(fingerprint)
     pem = gs.fetch_certificate(address)
     found = gs.pem_fingerprint(pem)
@@ -117,8 +117,8 @@ def pair(address, fingerprint, password):
     status_code, data = gs.call(address, fingerprint, pem, "POST", "/v1/pair",
                                 {"password": password, "device_id": gs.device_id(), "name": socket.gethostname()})
     if status_code == 403:
-        raise gs.ServerError("Wrong admin password of the server. Nothing was paired.",
-                             "Falsches Admin-Passwort des Servers. Es wurde nichts verbunden.")
+        raise gs.ServerError("Wrong main password of the server. Nothing was paired.",
+                             "Falsches Hauptpasswort des Servers. Es wurde nichts verbunden.")
     refused(status_code)
     keep(address, fingerprint, pem, data, "password")
 
@@ -397,6 +397,8 @@ def sync_settings(pairing):
         if not isinstance(files, dict):
             raise gs.ServerError("The server sent no settings.", "Der Server hat keine Einstellungen geschickt.")
         files = {t: d for t, d in files.items() if t in gs.DISTRIBUTED and isinstance(d, dict)}
+        if "admin" in files and index.get("root_hash"):
+            files["admin"] = dict(files["admin"], root_hash=index["root_hash"])
         wallpaper_sha = index.get("wallpaper")
         applied = state.get("applied", {})
         hashes = {t: gs.topic_hash(t, d, wallpaper_sha) for t, d in files.items()}

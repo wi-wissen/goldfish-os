@@ -309,6 +309,10 @@ class SignIn(Base):
     def test_deleted_cannot_sign_in(self):
         self.first_sign_in(self.pupil)
         _, answer = self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")
+        # With the admin password only those of Schüler:innen (goldfish-server-admin).
+        teacher = self.store.new_account("Emil", "Lehrer", "teacher", [])
+        self.assertTrue(self.service.admin({"command": "reset_password", "id": teacher["id"], "role": "pupil"})["main_password"])
+        self.assertIn("password", self.service.admin({"command": "reset_password", "id": self.pupil["id"], "role": "pupil"}))
         self.service.admin({"command": "delete_account", "id": self.pupil["id"]})
         self.assertEqual(self.call("/v1/account/signin", username="paula.beispiel", password="geheim-123")[0], 403)
         self.assertEqual(self.call("/v1/account/drives", session=answer["session"])[0], 401)

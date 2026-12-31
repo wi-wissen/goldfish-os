@@ -9,7 +9,7 @@
 #      goldfish_config.py) and copies it, with the wallpaper desktop.json
 #      names, into memory. A file that cannot be used stops the installation
 #      here, with the file, the line and the reason. Without admin.json it
-#      asks for the admin password, and for the Wi-Fi password if
+#      asks for the main and the admin password, and for the Wi-Fi password if
 #      network.json names a Wi-Fi without a password.
 #   2. Asks for room and number (skipped if the kernel arguments
 #      goldfish.room= and goldfish.number= are given, or device.json). With
@@ -362,12 +362,31 @@ ask_secret() { # prompt allow_empty
     done
 }
 
-# admin.json is missing on the stick, or network.json names a Wi-Fi without
-# its password: ask for them.
+# Asks for KEY of admin.json if the stick has none: at least 12 characters, and
+# not the same as OTHER.
+ask_password() { # key other prompt
+    local value
+    ! cfg has admin "$1" || return 0
+    while true; do
+        value=$(ask_secret "$3" no)
+        if [ "${#value}" -lt 12 ]; then
+            say "$(t "This password needs at least 12 characters." "Dieses Passwort braucht mindestens 12 Zeichen.")"
+        elif cfg has admin "$2" && [ "$value" = "$(cfg get admin "$2")" ]; then
+            say "$(t "The main password and the admin password must be different." "Hauptpasswort und Admin-Passwort müssen verschieden sein.")"
+        else
+            break
+        fi
+    done
+    add_setting admin "$1" "$value"
+}
+
+# A password of admin.json is missing on the stick (the main password of root,
+# the admin password), or network.json names a Wi-Fi without its password: ask
+# for them.
 ask_missing_secrets() {
-    local ssid password admin
+    local ssid password
     ssid=$(cfg get network wifi.ssid)
-    if cfg has admin password && { [ -z "$ssid" ] || cfg has network wifi.password; }; then
+    if cfg has admin password && cfg has admin root_password && { [ -z "$ssid" ] || cfg has network wifi.password; }; then
         return
     fi
     header
@@ -383,14 +402,10 @@ ask_missing_secrets() {
         done
         add_setting network wifi.password "$password"
     fi
-    if ! cfg has admin password; then
-        while true; do
-            admin=$(ask_secret "$(t "Password for the account admin (at least 12 characters)" "Passwort für das Konto admin (mindestens 12 Zeichen)")" no)
-            [ "${#admin}" -lt 12 ] || break
-            say "$(t "The admin password needs at least 12 characters." "Das Admin-Passwort braucht mindestens 12 Zeichen.")"
-        done
-        add_setting admin password "$admin"
-    fi
+    ask_password root_password password \
+        "$(t "Main password, for everything (user root)" "Hauptpasswort, für alles (Benutzer root)")"
+    ask_password password root_password \
+        "$(t "Admin password, for teaching (account admin)" "Admin-Passwort, für den Unterricht (Konto admin)")"
     log "passwords entered on the screen (not on the stick)"
 }
 

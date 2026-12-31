@@ -19,7 +19,7 @@ key. This check fails when
 - the README and the two site pages do not document the same keys, file by
   file, or a key that an example uses is not documented;
 - an example file does not pass the installer's checks (the placeholders
-  aside, which the checks refuse on purpose: the admin password
+  aside, which the checks refuse on purpose: the passwords
   "change-me" and the keys "generate-me" of classroom.json and server.json);
 - the example netdrives.json does not pass the check of "My files"
   (netdrives/goldfish-netdrives --check), which reads that file on the
@@ -176,7 +176,7 @@ for name, content in examples.items():
 
     topic = name[:-len(".json")]
     if topic == "admin":
-        data = dict(data, password="example-password")
+        data = dict(data, password="example-password", root_password="example-main-password")
     if topic == "desktop":
         data = dict(data)
         data.pop("wallpaper", None)

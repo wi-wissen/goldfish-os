@@ -7,7 +7,7 @@
 # is kept in /run/goldfish/check-now.json. Messages go to stderr (the journal).
 #
 # Who may ask: the peer of the connection must be root, the shared account
-# guest or a member of wheel (the admin account).
+# guest or admin.
 #
 # A press while a check runs waits for that check and reports its result.
 # A press within COOLDOWN seconds after the end of the last check starts
@@ -36,7 +36,7 @@ pid, uid, gid = struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PE
 s.detach()
 print(uid)') || peer_uid=""
 peer=$(getent passwd "$peer_uid" | cut -d: -f1 || true)
-if [ -z "$peer" ] || ! { [ "$peer_uid" = 0 ] || [ "$peer" = "$user" ] || id -nG "$peer" | tr ' ' '\n' | grep -qx wheel; }; then
+if [ -z "$peer" ] || ! { [ "$peer_uid" = 0 ] || [ "$peer" = "$user" ] || [ "$peer" = admin ]; }; then
     echo "Refused a request from user ID ${peer_uid:-unknown}."
     reply '{"refused": true}'
     exit 1

@@ -77,7 +77,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 
    | File | Without it |
    | --- | --- |
-   | `admin.json`: the admin password (account `admin` and boot menu) | the installer asks for it on every device |
+   | `admin.json`: the two passwords (main password and admin password) | the installer asks for them on every device |
    | `network.json`: the Wi-Fi network and its password | network cable only (a network without password: the installer asks for it) |
    | `desktop.json`: Firefox bookmarks, the wallpaper (a picture next to the file), pointer speeds | no bookmarks, the default wallpaper, the speeds of `config/school.env` |
    | `apps.json`: add apps to or remove apps from the system's app list, or replace it | the system's app list |
@@ -156,24 +156,52 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 
 ## Admin tasks
 
-- **The admin account.** `admin` has the password from `admin.json`
-  (or the one typed in during the installation).
+- **The two passwords.** A device has an **admin password** for teaching (account
+  `admin`) and a **main password** for everything (user `root`), both from `admin.json`
+  or typed in during the installation. The main password belongs in the safe.
+
+  | | Admin password | Only the main password |
+  | --- | --- | --- |
+  | Desktop | wallpaper, layout, bookmarks, choice of the apps (every Flatpak, any source) | name of the shared account |
+  | Teaching | open *Klassenraum* | choose the teacher PC |
+  | Updates | *Update now* | update channel and version |
+  | App *Schulserver* | see, start and switch off devices, new passwords for Schüler:innen | accounts, import, passwords of Lehrer:innen and Admins, folders, tablets |
+  | Device | | name, room, what it shows at the start, daily restart, passwords, technical settings from a stick |
+  | Network | | Wi-Fi, printers, connection to the school server, server roles |
+  | System | | root shell, system packages, boot menu, backups |
+
+  Whose password a prompt takes is set for each action in
+  `system/usr/share/polkit-1/rules.d/10-goldfish.rules`; the prompt says which one it
+  means. (GNOME shows `root` as *Administrator*.) Where the admin password is asked for,
+  *Device setup* and *Schulserver* also offer *Mit dem Hauptpasswort* (With the main
+  password). The root helpers check themselves what the admin password may do, not only
+  the windows: `goldfish-apply-lessons` refuses every file but `desktop.json` and
+  `apps.json` and keeps `account_name` and `daily_restart` of `desktop.json`;
+  `goldfish-server-lessons` answers only the commands for devices and for the passwords
+  of Schüler:innen. `admin` cannot change its own password: whoever learned it could
+  lock the others out.
+
+  A device installed when there was only the admin password uses it as the main password
+  too, from its first start with this version on. **The rights are separate only once one
+  of the two is changed**, on the page *Device* of *Device setup*; it says so until then.
+- **The admin account.** `admin` has no root rights: it is not in the group `wheel` and
+  may not use `sudo`. For a root shell type `su -` or `run0` and the main password.
   To use it on the desktop, log out of the shared account (system menu at the right end
   of the taskbar) and choose *Admin* on the [login screen](#the-login-screen).
-  `admin` keeps its files and its lock screen, and may use `sudo`.
+  `admin` keeps its files and its lock screen.
 - **Device setup** (*Geräte-Einrichtung*, start menu; in the shared account only after
-  the admin password, asked for every time) shows the device's
+  a password, asked for every time) shows the device's
   whole configuration package, one page per topic (device, network, apps, desktop,
   rooms, network drives; passwords are never shown). It changes the device name (the
   room from the list of `rooms.json` or typed), the
-  Wi-Fi, the admin password and the bookmarks of one device, whether it is the teacher PC
+  Wi-Fi, the two passwords and the bookmarks of one device, whether it is the teacher PC
   of its room (*Lehrerrechner*, see [Classroom management](#classroom-management-optional)),
   what it shows at the start (*Beim Start*, see [The login screen](#the-login-screen)),
   the desktop layout, style, accent colour, wallpaper (the default, the device's own
   picture or one of the selection) and pointer speeds of the shared account. Its page
   *Desktop* shows these choices with the pickers of the window *Darstellung*; the
   bookmarks have their own page *Lesezeichen*. *Übernehmen* (Apply) sits in the header
-  bar of the page. Apps, rooms and printers, network drives and the school
+  bar of the page and asks for the password the change needs. Apps, rooms and printers, network drives and the school
   key are changed with
   the files on a stick: plug in an installer stick with the new files and open the
   page *USB stick* (*USB-Stick*, below the other pages). It shows the stick and one
@@ -186,7 +214,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   device's settings of that topic; the row says what applies afterwards. *Update now* (*Jetzt aktualisieren*) starts the system
   update at once.
 - **Boot menu password.** Editing a boot menu entry or opening the GRUB command line
-  asks for a user name and password: the user name is `root`, the password is the admin
+  asks for a user name and password: the user name is `root`, the password is the main
   password. Starting an entry, also the previous version, needs no password. In the boot
   menu the keyboard always has the **US layout**: on a German keyboard y and z are
   swapped and most symbols are on other keys.
@@ -279,7 +307,7 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   `/usr/libexec/goldfish-netdrives/goldfish-netdrives --check FILE` checks a file the
   same way. A file that is invalid anyway (placed by hand) leaves the feature off and
   writes one line to the journal
-  (`sudo journalctl _SYSTEMD_USER_UNIT=goldfish-netdrives.service`).
+  (`journalctl _SYSTEMD_USER_UNIT=goldfish-netdrives.service`, as root).
 - **LocalSend.** While someone is signed in, LocalSend shows other devices
   "username (device name)" instead of the device name; *Abmelden* sets it back. LocalSend
   reads the name only when it starts, so a running LocalSend is restarted for it.
@@ -423,7 +451,7 @@ the large view:
   of `guest` that have the device open are ended; in Files it disappears as if it had
   been unplugged). It is a
   udev rule below `/run/udev/rules.d` that takes away the access udev gives the person
-  at the screen (`uaccess`) for these devices; `admin` keeps it (group `wheel`).
+  at the screen (`uaccess`) for these devices; `admin` keeps it (as the owner).
   Webcams, microphones, headsets, keyboards and mice are not touched. A phone that
   offers itself as a USB drive instead is removable storage.
 - The three blocks for drives and devices, like the internet block, exist only in the
@@ -578,7 +606,7 @@ with the updates of the system. A new series is a change of that file.
   *Server* of *Device setup*. Every device keeps working on its own while these devices
   are off.
 - **Pairing.** Devices with `server.json` pair by the school's key, others with
-  *Mit Server verbinden* and the server's admin password after comparing a code; each
+  *Mit Server verbinden* and the server's main password after comparing a code; each
   device then talks only to the certificate it pinned. Paired devices report their
   inventory (app *Schulserver*, page *Geräte*, with CSV export).
 - **A lost device.** *Gerät entfernen* in a device's menu on that page ends its access to
@@ -603,7 +631,7 @@ with the updates of the system. A new series is a change of that file.
   one and *Server wechseln* on the old one; the paired devices follow by themselves.
 - **Who can read what.** The server's data are not encrypted: the server belongs in a
   locked room. In the app the Admin may open the folders of Schüler:innen (each opening
-  is logged), never those of Lehrer:innen; whoever has the server's admin password can
+  is logged), never those of Lehrer:innen; whoever has the server's main password can
   technically read the whole disk, folders of Lehrer:innen included. **A backup with
   files holds every file of the server, those of the Lehrer:innen too, and the Wi-Fi
   password: keep it like the installer stick.**
@@ -914,7 +942,7 @@ in [desktop.json](#desktopjson), which the school server hands out (*Device setu
 night on purpose, to finish some work. The school server itself follows only its own value.
 Devices with a system that does not know the setting yet refuse the server's `desktop.json`
 until they have updated. `goldfish-day` looks every five minutes and after waking up;
-`sudo /usr/libexec/goldfish/goldfish-day --show` says what it knows and would do.
+`/usr/libexec/goldfish/goldfish-day --show`, as root, says what it knows and would do.
 
 - **Which day.** The day of the last start, counted back from now by the time really
   passed (`CLOCK_BOOTTIME`, which goes on during sleep). A clock that is set right while
@@ -990,7 +1018,7 @@ many laptops use; these are on the test plan, "At school".
   behaviour is not tested automatically: in a virtual machine GNOME always powers off.
 - **Further local accounts** are possible, for example for a teacher who wants to keep
   files on one device. Log in as `admin`, open *Settings → System → Users*, unlock
-  with the admin password and choose *Add User…*: a standard account (not
+  with the main password and choose *Add User…*: a standard account (not
   *Administrator*) with its own password. It appears on the login screen and asks for
   its password. Such an account keeps its files like `admin`, has GNOME's lock screen
   and none of the restrictions or resets of `guest`. At every start the reset of
@@ -1016,12 +1044,13 @@ many laptops use; these are on the test plan, "At school".
 | No session of an earlier day, if `daily_restart` is on: restart after midnight or after waking up, the cover while the device sleeps ([The day of the session](#the-day-of-the-session)) | `goldfish-day` (`goldfish-day.timer`, `goldfish-day-sleep.service`), rules in `/usr/lib/goldfish/goldfish_day.py`, GNOME Shell extension `goldfish-day@wi-wissen.github.io` |
 | Only *Downloads* among the standard folders of `guest`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every sign-out and restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written for every new home, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `guest`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
 | If the reset or the first-boot setup fails, the login screen does not start: `guest` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there. If the reset after a sign-out fails, only `guest` is locked, until the next start | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
-| What `guest` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
+| What `guest` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with a password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
 | Account of `guest` restored at every boot and after every sign-out: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
-| Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, desktop layout, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
-| Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
+| Which password opens what ([Admin tasks](#admin-tasks)): one account for each polkit action, the root helpers' own checks, the PAM service `passwd` closed to `admin`; checked by `.github/test-vm/rights-test.sh` in a container of the image | `10-goldfish.rules`, `goldfish-apply-lessons`, `goldfish-server-lessons`, `/usr/lib/goldfish/goldfish_passwords.py`, `build/30-system.sh` |
+| Accounts `admin` (no root rights) and `root` (its password), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, desktop layout, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
+| Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the main password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the main password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts because of it. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
-| Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `guest` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
+| Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `guest` and `admin` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
 | Taskbar (Dash to Panel, Fedora RPM; app icons 32 px with a small dot when running and a rounded highlight when focused; the windows of an app share one icon, with window previews on hover) and start menu on the Super key and on the start button, which shows GNOME's symbol for all apps (ArcMenu, pinned release from extensions.gnome.org); the session starts on the desktop, never in GNOME's overview (ArcMenu's `hide-overview-on-startup`, which since GNOME 50 misses when the extensions are enabled after the startup completes, so Goldfish's own extension `goldfish-desktop-start` closes the overview once per login in that case); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `guest` (`config/dconf/guest.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home`, `system/usr/share/gnome-shell/extensions/goldfish-desktop-start@wi-wissen.github.io/` |
 | Two desktop layouts for `guest`, chosen per device with `layout` in `desktop.json` (default `taskbar`) or on the page *Desktop* of Device setup (*Anordnung*), from the next start: **Taskbar** (*Taskleiste*: Dash to Panel and ArcMenu as above, window buttons on the right) and **Dock** (GNOME's top bar; Dash to Dock, Fedora RPM, always visible at the bottom and centred, with a static blur of the wallpaper behind it and behind the top bar (Blur my Shell, Fedora RPM; the top bar turns black when a window touches it, nothing else is blurred), with the taskbar's pinned apps, a dot under running apps, the button for all apps at the left end, the trash and mounted removable drives at the right end after the separator; window buttons on the left; natural scrolling for mouse and touchpad). No hot corner in either, and one fixed workspace (no virtual desktops; `guest` cannot add one). Several monitors: the taskbar on every monitor with start button and clock, each showing all apps (as Windows 11 by default); one dock on the primary monitor, GNOME's top bar there only (as GNOME). In both: Alt+Tab goes through the windows with a preview of each, Super+Tab through the apps; Tiling Assistant (Ubuntu's maintained extension, Fedora RPM; windows snap to halves and quarters; the popup that offers a second window only in the taskbar) and GNOME Sushi (space bar in Files shows a preview). The layouts are `config/dconf/layouts/taskbar` and `dock` (the keys that differ; the build appends the extensions of the optional parts, My files and the classroom management, to both); `goldfish-apply-setup --boot` writes the device's into the dconf database `goldfish-layout`, which `guest`'s profile reads after the locking database `guest`. A person with a personal drive can choose their own in *Darstellung* (*Anordnung*), kept in `.goldfish.json`: it is switched in the running session into the database `goldfish-account` (in two steps, the old layout's extensions off, then the new one's on, under a still picture of the screen that fades out; `goldfish-desktop-start`), and the device's layout returns at the sign-out. `admin` always has the taskbar | `build/88-layouts.sh`, `config/dconf/layouts/`, `goldfish-apply-setup`, `system/usr/lib/goldfish/goldfish_appearance.py` |
 | Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/config/wallpaper.jpg`, the picture `desktop.json` names (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default), or a picture of the selection that `desktop.json` `appearance.wallpaper` names. *Device setup* also sets the pointer speeds of `desktop.json` with two sliders, marked at the image's default | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
@@ -1085,9 +1114,10 @@ one piece) or all.
 verteilen* switched on (*Device setup* → *Server* on the school server), the school
 server hands every paired device its own `network.json` (with the password of its own
 Wi-Fi connection), `apps.json`, `desktop.json` with the wallpaper, `rooms.json`,
-`netdrives.json`, `classroom.json` and the admin password, as an `admin.json` that holds
-the two hashes the server has itself (`password_hash`, the account's hash from
-`/etc/shadow`, and `boot_hash`, the boot menu's PBKDF2 hash), never the plain password.
+`netdrives.json`, `classroom.json` and the two passwords, as an `admin.json` that holds
+the hashes the server has itself (`password_hash`, admin's hash from `/etc/shadow`, and
+`boot_hash`, the boot menu's PBKDF2 hash) and, beside the files, `root_hash`, the hash
+of the main password; never a plain password.
 Only over the pinned HTTPS connection, and only to devices with a token. A device fetches
 them at every boot and update check (`goldfish-server-client report`) and applies a
 changed file with `goldfish-apply-setup --package`, exactly as the page *USB stick*; the
@@ -1106,7 +1136,7 @@ password hashes and the audit log, and with *Mit Dateien* `goldfish/`, every fol
 the new server unpacks and checks it in a hidden folder on the same file system, then
 replaces settings, device list, accounts and, if the archive holds them, all files; the
 new server keeps its own name, roles, certificate and `server.json`. **The archive holds
-the Wi-Fi password, the admin password's hashes and, with files, every file of the
+the Wi-Fi password, the passwords' hashes and, with files, every file of the
 server: keep it like the stick.** A device that was off for the whole change is paired
 again by hand.
 
@@ -1172,16 +1202,16 @@ What happens to the files:
   `/etc/goldfish/config/` in the same format (mode 0644; `netdrives.json` must be
   readable for the network drive tool in the users' sessions; `classroom.json` and
   `server.json` mode 0600, root only): `admin.json` is never
-  stored, its password only sets the account and the boot menu, and `network.json` is
+  stored, its passwords only set the accounts and the boot menu, and `network.json` is
   stored without `wifi.password`, which is only in NetworkManager's connection file
   (mode 0600, root), so that `guest` cannot read it. On a device with a TPM 2.0 the
   secrets are encrypted on the disk (see [Secrets on the disk](#secrets-on-the-disk)).
 - **Later, on one device**: *Device setup* (admin) shows the applied package and changes
-  name, Wi-Fi, admin password, bookmarks and wallpaper. Its page *USB stick* applies the
+  name, Wi-Fi, passwords, bookmarks and wallpaper. Its page *USB stick* applies the
   files of an installer stick that are switched on there (all are, at first), but never
   the device name of `device.json` (a stick names one device); every topic switched off
   or not on the stick stays as it is (without `network.json`
-  the device keeps its Wi-Fi, without `admin.json` its admin password; a `network.json`
+  the device keeps its Wi-Fi, without `admin.json` its passwords; a `network.json`
   without `wifi.password` keeps the saved password). *Reset* (school key: *Remove*) on a page of
   *Device setup* removes `apps.json`, `desktop.json`, `rooms.json`, `netdrives.json` or
   `classroom.json` from the device. If the stick's `device.json` sets `role`,
@@ -1260,19 +1290,22 @@ device keeps the file without the password (see above).
 For schools, explained step by step: [goldfish-os.de/config/admin/](https://goldfish-os.de/config/admin/)
 ([German](https://goldfish-os.de/de/config/admin/)).
 
-The admin password. Without the file the installer asks for it on every device.
+The main password and the admin password (which one opens what: [Admin tasks](#admin-tasks)).
+The installer asks on every device for one that is missing here.
 **Never stored on the device and never shown or logged; keep the stick in a safe
 place.**
 
 | Key | Type | Allowed | Default |
 | --- | --- | --- | --- |
-| `password` | text | the password of the account `admin` and of the boot menu (user `root`); at least 12 characters, not the example value `change-me` | required |
+| `password` | text | the admin password (account `admin`), for teaching; at least 12 characters, not the example value `change-me` | the installer asks |
+| `root_password` | text | the main password (user `root`, also of the boot menu), for everything; at least 12 characters, not `change-me` and not the same as `password` | the installer asks |
 
 <!-- example: admin.json -->
 ```json
 {
   "version": 1,
-  "password": "change-me"
+  "password": "change-me",
+  "root_password": "change-me"
 }
 ```
 
@@ -1535,7 +1568,7 @@ both sides prove the key with HMAC-SHA256 over nonces and the server's certifica
 fingerprint, without sending it. Without `server` the school server is the device with the switch *Schulserver* on.
 If two school servers prove the key, the device pairs with neither. If the server is not there yet, the device tries again at every boot and
 update check. Without the file a device pairs only in *Device setup* with the server's
-admin password. **The file holds a secret: whoever has it can pair with the school server
+main password. **The file holds a secret: whoever has it can pair with the school server
 or pose as it. Keep the stick in a safe place.** The device stores it readable by root
 only; the server never hands it out.
 
@@ -1634,7 +1667,7 @@ switch off booting from USB, see [Known limits](#known-limits).
 | School pairing key | `/etc/goldfish/config/server.json` | `/etc/goldfish/config/server.json.cred` |
 | The device's token of its pairing | `/var/lib/goldfish/server/pairing.json` | `/var/lib/goldfish/server/pairing.json.cred` |
 
-The admin password is on a device only as hashes (`/etc/shadow`, the boot menu's
+The two passwords are on a device only as hashes (`/etc/shadow`, the boot menu's
 `/boot/grub2/user.cfg`). Not encrypted: what only a school server holds (accounts,
 Samba's database, TLS keys, the pupils' files), which is why the school server belongs
 in a locked room, and the SSH host key.
@@ -1643,7 +1676,7 @@ in a locked room, and the SSH host key.
   in `goldfish_secrets.py` (`/usr/lib/goldfish/`), which all programs read and write
   these files with. The files are bound to the device's TPM and to nothing else, so
   firmware and system updates and switching Secure Boot change nothing.
-  `sudo /usr/libexec/goldfish/goldfish-secrets status` shows the state of each file.
+  `/usr/libexec/goldfish/goldfish-secrets status`, as root, shows the state of each file.
 - **Installation.** On a device with a TPM 2.0 the installer writes the files with
   passwords and keys for the first boot to the new disk only in encrypted form.
   Without one they are plain until the first boot has applied them, which overwrites
@@ -1723,8 +1756,8 @@ installs with `bootc install to-disk`:
    one line per problem (file, line, reason): it runs the device's own checks
    (`goldfish_config.py`, copied into the live system when the stick is built), so it
    refuses exactly what the device would refuse. A stick with only the `goldfish.env`
-   of version 1 gets a message pointing to the examples. Without `admin.json` it asks
-   for the admin password, and for the Wi-Fi password if `network.json` names a
+   of version 1 gets a message pointing to the examples. It asks for the main
+   password and the admin password if `admin.json` does not have them, and for the Wi-Fi password if `network.json` names a
    network without one.
 2. It takes room and number from the kernel arguments `goldfish.room=` and
    `goldfish.number=`, else from `device.json`, else it asks (letters and digits).

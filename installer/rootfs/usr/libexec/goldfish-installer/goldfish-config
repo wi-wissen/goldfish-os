@@ -95,9 +95,9 @@ def check_final(directory, german):
         problems.append(error.text(german))
     if load(directory, "device") is None:
         problems.append("device.json fehlt." if german else "device.json is missing.")
-    if not lookup(load(directory, "admin") or {}, "password"):
-        problems.append("admin.json: \"password\" fehlt." if german
-                        else "admin.json: \"password\" is missing.")
+    for key in ("password", "root_password"):
+        if not lookup(load(directory, "admin") or {}, key):
+            problems.append(f"admin.json: \"{key}\" fehlt." if german else f"admin.json: \"{key}\" is missing.")
     for line in problems:
         print(line)
     return 1 if problems else 0

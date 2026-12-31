@@ -11,8 +11,11 @@ optional. Without a file the default applies:
                   "role": "teacher" makes it the teacher PC of its room
   network.json    the Wi-Fi network and its password (without it: network
                   cable only; without the password the installer asks)
-  admin.json      the admin password (without it the installer asks for
-                  it). At least 12 characters; the installer refuses "change-me".
+  admin.json      "root_password": the main password for everything (user
+                  root, boot menu); "password": the admin password for
+                  teaching (account admin). Two different ones, at least 12
+                  characters; the installer refuses "change-me" and asks for
+                  one that is missing. Leave out a line you do not want here.
   apps.json       "add"/"remove" change the system's app list, or "apps"
                   replaces it (without it: the system's app list)
   desktop.json    Firefox bookmarks, wallpaper (a JPEG or PNG picture next
@@ -48,7 +51,9 @@ Deutsch: Die benötigten Dateien aus diesem Ordner auf die oberste Ebene des
 Laufwerks GOLDFISH kopieren (neben inventory.csv) und mit einem Texteditor
 anpassen. Nur Dateien auf der obersten Ebene zählen, jede ist optional.
 device.json nur für EIN Gerät verwenden (ohne die Datei fragt der Installer
-nach Raum und Nummer). admin.json und network.json enthalten Passwörter,
+nach Raum und Nummer). In admin.json steht unter root_password das
+Hauptpasswort (für alles) und unter password das Admin-Passwort (für den
+Unterricht): zwei verschiedene, mindestens 12 Zeichen. admin.json und network.json enthalten Passwörter,
 classroom.json und server.json geheime Schlüssel: den Stick sicher
 aufbewahren. classroom.json und server.json EINMAL mit config-editor.html erzeugen ("Schlüssel erzeugen")
 und dieselben Dateien auf jeden Stick der Schule legen.

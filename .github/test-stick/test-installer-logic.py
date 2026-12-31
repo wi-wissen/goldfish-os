@@ -163,7 +163,7 @@ GOOD_STICK = {
     "classroom.json": json.dumps({"version": 1, "private_key": test_key().replace("\n", "\r\n")}, indent=2),
     "network.json": '{"version": 1, "wifi": {"ssid": "Schul WLAN", "password": "pass #word", "hidden": true}}'
                     .encode("utf-16"),
-    "admin.json": '{"version": 1, "password": "Geheim 123 lang"}',
+    "admin.json": '{"version": 1, "password": "Geheim 123 lang", "root_password": "Tresor 123 lang"}',
     "apps.json.txt": '{"version": 1, "add": ["org.gnome.Characters"], "remove": ["org.gnome.Calculator"]}',
     "Desktop.JSON": '{"version": 1, "bookmarks": [{"title": "LernSax", "url": "https://www.lernsax.de"}],'
                     ' "wallpaper": "wallpaper.jpg", "pointer": {"touchpad_speed": 0.3}}',
@@ -312,6 +312,11 @@ def test_config():
         code, out = run_config("check-final", target)
         check(code == 1 and "admin.json" in out, "config: check-final refuses a package without admin.json")
         run_config("set", target, "admin", "password", stdin="Typed in 12345")
+        code, out = run_config("check-final", target)
+        check(code == 1 and "root_password" in out, "config: check-final refuses a package without the main password")
+        run_config("set", target, "admin", "root_password", stdin="Typed in 12345")
+        check(run_config("check-final", target)[0] == 1, "config: check-final refuses the same password twice")
+        run_config("set", target, "admin", "root_password", stdin="Typed in 67890")
         run_config("set", target, "network", "wifi.password", stdin="typed wifi")
         check(run_config("check-final", target)[0] == 0 and
               run_config("get", target, "network", "wifi.password")[1] == "typed wifi" and

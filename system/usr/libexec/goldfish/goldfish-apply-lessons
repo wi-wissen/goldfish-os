@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# What the admin password may change on the device: desktop.json and apps.json
+# (Device setup, polkit action io.github.wi_wissen.GoldfishOS.lessons-setup).
+# A program of its own, because pkexec tells the actions apart by the
+# program; goldfish-apply-setup --lessons refuses everything else.
+exec /usr/libexec/goldfish/goldfish-apply-setup --lessons "$@"

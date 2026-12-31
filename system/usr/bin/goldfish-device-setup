@@ -3,12 +3,15 @@
 (/etc/goldfish/config/, see goldfish_config.py), one page per topic, and
 changes it. In the admin account it opens at once; in any other account
 (the shared account guest) it first asks for the admin password (pkexec
-goldfish-apply-setup --authorize; 09-goldfish-device-setup.rules) and shows
-nothing before. It reads only world-readable files: no Wi-Fi password, no
+goldfish-apply-lessons --authorize; 09-goldfish-device-setup.rules), or for
+the main password (root), and shows nothing before. Applying asks for the
+password the change needs: the admin password for the desktop, the bookmarks
+and the apps, the main password for everything else (goldfish_passwords); a
+window opened with the main password asks only for that one. It reads only world-readable files: no Wi-Fi password, no
 admin password hash, no school key.
 
     Device         room (from the room list of rooms.json or free  editable
-                   input) and number (device name), admin password,
+                   input) and number (device name), both passwords,
                    teacher PC (role in device.json), what it shows at
                    the start (login in device.json), the update
                    channel ("updates" in device.json: Stable, Testing
@@ -41,7 +44,7 @@ admin password hash, no school key.
                    on other devices the server this one is paired
                    with (with its settings and
                    an announced change), the servers found in the
-                   network and "Mit Server verbinden" (admin
+                   network and "Mit Server verbinden" (main
                    password of the server, after the code). Only
                    with server/ in the image.
     USB stick      the GOLDFISH drive of an installer stick (name   switches,
@@ -60,15 +63,16 @@ off. "Reset to default" on a page sets its topic back (goldfish-apply-setup
 
 Changes are handed to /usr/libexec/goldfish/goldfish-apply-setup, the same
 script that applies the installer's package on the first boot, as a partial
-package on stdin. It runs as root through pkexec, which asks for the admin
-password. Passwords travel on stdin and are never written to a file.
+package on stdin. It runs as root through pkexec, which asks for the main
+password, or for the admin password with goldfish-apply-lessons, which
+refuses everything the admin password may not change. Passwords travel on stdin and are never written to a file.
 
-    goldfish-device-setup [--page device|network|apps|desktop|bookmarks|rooms|netdrives|server|stick]
+    goldfish-device-setup [--main] [--page device|network|apps|desktop|bookmarks|rooms|netdrives|server|stick]
                           [--read-stick DIR] [--stick-off TOPIC,...] [--confirm]
                           [--connect NAME] [--change ADDRESS]
                           [--backup FILE] [--restore FILE [--confirm]]
 
---page opens a page; --read-stick opens the page USB stick with DIR as the
+--main opens it with the main password. --page opens a page; --read-stick opens the page USB stick with DIR as the
 stick's drive instead of a plugged-in stick (VM test); --stick-off switches
 the rows of these topics off there, and --confirm presses its "Apply" once
 the page shows a stick with files (VM test). With GOLDFISH_SETUP_REPORT set to a file name,
@@ -87,7 +91,6 @@ Sicherung wiederherstellen" for FILE, with --confirm it restores at once
 
 import base64
 import datetime
-import grp
 import hashlib
 import ipaddress
 import json
@@ -119,7 +122,9 @@ except ImportError:
 from goldfish_common import SCHOOL_ENV, read_env_file, tr  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceSetup"
-APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"
+APPLY = "/usr/libexec/goldfish/goldfish-apply-setup"              # the main password
+APPLY_LESSONS = "/usr/libexec/goldfish/goldfish-apply-lessons"    # the admin password
+PASSWORD_STATE = "/var/lib/goldfish/password-state.json"          # readable by admin (goldfish-apply-setup)
 APP_TITLES = "/usr/share/goldfish/app-titles.json"
 # The wallpapers the page Desktop shows (see goldfish-wallpaper).
 DEFAULT_WALLPAPER = "/usr/share/goldfish/wallpaper.jpg"
@@ -155,7 +160,7 @@ STICK_FILES = (
     ("desktop", ("Desktop", "Desktop")),
     ("rooms", ("Rooms", "Räume")),
     ("netdrives", ("Network drives", "Netzlaufwerke")),
-    ("admin", ("Admin password", "Admin-Passwort")),
+    ("admin", ("Passwords", "Passwörter")),
     ("classroom", ("School key", "Schulschlüssel")),
     ("server", ("Pairing key", "Verbindungsschlüssel")),
 )
@@ -197,13 +202,8 @@ RESETS = {
 
 
 def is_admin():
-    """True for root and the members of wheel (the admin account)."""
-    if os.geteuid() == 0:
-        return True
-    try:
-        return grp.getgrnam("wheel").gr_gid in os.getgroups()
-    except KeyError:
-        return False
+    """True in the account admin (and for root)."""
+    return os.geteuid() == 0 or pwd.getpwuid(os.geteuid()).pw_name == ADMIN_USER
 
 
 def german_ui():
@@ -397,11 +397,12 @@ KEEP_LIMIT_TEXTS = {
 
 class SetupWindow(Adw.ApplicationWindow):
     def __init__(self, app, page=None, stick=None, confirm=False, connect=None, change=None, stick_off=(),
-                 backup=None, restore=None):
+                 backup=None, restore=None, main=False):
         super().__init__(application=app, title=tr("Device setup", "Geräte-Einrichtung"),
                          default_width=1080, default_height=820)
         self.toasts = None
-        self.password_state = None    # printed by --authorize (PASSWORD_STATE)
+        self.password_state = None    # PASSWORD_STATE, or what --authorize printed
+        self.main = main              # opened with the main password: it applies everything
         self.stack = None
         self.start_page = "stick" if stick and not page else page
         self.stick, self.confirm, self.stick_off = stick, confirm, set(stick_off)
@@ -412,6 +413,7 @@ class SetupWindow(Adw.ApplicationWindow):
         self.change_to = change
         self.backup_to, self.restore_from = backup, restore
         if is_admin():
+            self.password_state = read_json(PASSWORD_STATE) or None
             self.open()
         else:
             self.authorize()
@@ -425,12 +427,15 @@ class SetupWindow(Adw.ApplicationWindow):
         if self.restore_from:
             GLib.timeout_add(1500, lambda: self.confirm_restore(self.restore_from, self.confirm) and False)
 
-    def authorize(self, _button=None):
-        """Other accounts than admin: ask for the admin password first (pkexec,
-        in a thread so that the window stays responsive) and show nothing of
-        the configuration before."""
+    def authorize(self):
+        """Other accounts than admin: ask for the admin password first, or for
+        the main password (pkexec, in a thread so that the window stays
+        responsive) and show nothing of the configuration before. GNOME's
+        dialog takes the password of one account only, so the main password
+        has a button of its own."""
         status = Adw.StatusPage(icon_name="system-lock-screen-symbolic",
-                                title=tr("Admin password needed", "Admin-Passwort nötig"),
+                                title=tr("Main password needed", "Hauptpasswort nötig") if self.main
+                                else tr("Admin password needed", "Admin-Passwort nötig"),
                                 description=tr("Device setup changes the whole device.",
                                                "Die Geräte-Einrichtung verändert das ganze Gerät."))
         status.set_child(Adw.Spinner(width_request=32, height_request=32, halign=Gtk.Align.CENTER))
@@ -445,19 +450,23 @@ class SetupWindow(Adw.ApplicationWindow):
                 self.open()
                 return GLib.SOURCE_REMOVE
             status.set_title(tr("Not authorised", "Nicht berechtigt"))
-            status.set_description(tr("The admin password is needed to open Device setup.",
-                                      "Zum Öffnen der Geräte-Einrichtung ist das Admin-Passwort nötig."))
-            again = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER)
-            again.add_css_class("pill")
-            again.add_css_class("suggested-action")
-            again.connect("clicked", self.authorize)
-            status.set_child(again)
+            status.set_description(tr("The admin password or the main password is needed to open Device setup.",
+                                      "Zum Öffnen der Geräte-Einrichtung ist das Admin-Passwort oder das "
+                                      "Hauptpasswort nötig."))
+            buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER)
+            for main, text in ((False, tr("With the admin password", "Mit dem Admin-Passwort")),
+                               (True, tr("With the main password", "Mit dem Hauptpasswort"))):
+                button = Gtk.Button(label=text)
+                button.add_css_class("pill")
+                button.connect("clicked", self.authorize_with, main)
+                buttons.append(button)
+            status.set_child(buttons)
             return GLib.SOURCE_REMOVE
 
         def work():
             state = None
             try:
-                process = subprocess.run(["pkexec", APPLY, "--authorize"], capture_output=True, text=True)
+                process = subprocess.run(["pkexec", self.helper(True), "--authorize"], capture_output=True, text=True)
                 returncode = process.returncode
                 state = json.loads(process.stdout or "null")
             except OSError:
@@ -466,6 +475,15 @@ class SetupWindow(Adw.ApplicationWindow):
                 pass
             GLib.idle_add(done, returncode, state if isinstance(state, dict) else None)
         threading.Thread(target=work, daemon=True).start()
+
+    def authorize_with(self, _button, main):
+        self.main = main
+        self.authorize()
+
+    def helper(self, lessons):
+        """The program that applies a change; LESSONS: the admin password is
+        enough for it. pkexec asks for the password of the program."""
+        return APPLY_LESSONS if lessons and not self.main else APPLY
 
     # --- Pages -------------------------------------------------------------------
 
@@ -525,6 +543,7 @@ class SetupWindow(Adw.ApplicationWindow):
             if scroller is not None:
                 scroller.set_overlay_scrolling(False)
             self.stack.add_named(page, name)
+        self.same_banner.set_revealed(bool(self.password_state and self.password_state.get("same")))
         self.poll_stick(force=True)
         self.show_page(self.start_page if self.start_page in SIDEBAR else "device",
                        show_content=self.start_page in SIDEBAR)
@@ -568,6 +587,11 @@ class SetupWindow(Adw.ApplicationWindow):
         self.apply_button.connect("clicked", self.on_apply)
         content_header.pack_end(self.apply_button)
         content_view.add_top_bar(content_header)
+        self.same_banner = Adw.Banner(
+            title=tr("The admin password and the main password are the same. Change one to separate the rights.",
+                     "Admin-Passwort und Hauptpasswort sind gleich. Zum Trennen der Rechte eines ändern."), button_label=tr("Change", "Ändern"))
+        self.same_banner.connect("button-clicked", lambda _b: self.show_page("device"))
+        content_view.add_top_bar(self.same_banner)
         self.content_page = Adw.NavigationPage(title="", tag="content", child=content_view)
         self.split = Adw.NavigationSplitView(sidebar=sidebar_page, content=self.content_page,
                                              min_sidebar_width=200, max_sidebar_width=260)
@@ -635,7 +659,7 @@ class SetupWindow(Adw.ApplicationWindow):
         dialog.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")
         dialog.connect("response", lambda _d, response: response == "reset"
-                       and self.run_apply(["--reset", topic]))
+                       and self.run_apply(["--reset", topic], lessons=topic in config.LESSON_TOPICS))
         dialog.present(self)
 
     def device_page(self):
@@ -665,24 +689,32 @@ class SetupWindow(Adw.ApplicationWindow):
         device.add(self.room)
         device.add(self.number)
         page.add(device)
-        admin = group(
-            title=tr("Admin password", "Admin-Passwort"),
-            description=tr("Also the password of the boot menu (user root). At least 12 characters. Leave empty to keep "
-                           "the current password.",
-                           "Auch das Passwort des Bootmenüs (Benutzer root). Mindestens 12 Zeichen. Leer lassen, um "
-                           "das aktuelle Passwort zu behalten."))
-        self.admin_password = Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort"))
-        self.admin_repeat = Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen"))
-        if self.password_state is not None and self.password_state.get("admin") not in ("long", "server"):
-            # Set before the length was checked: nobody is locked out, only told.
-            short = Adw.ActionRow(title=tr("The admin password may be too short", "Das Admin-Passwort ist vielleicht zu kurz"),
-                                  subtitle=tr("Please set one with at least 12 characters.",
-                                              "Bitte eines mit mindestens 12 Zeichen setzen."), use_markup=False)
-            short.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
-            admin.add(short)
-        admin.add(self.admin_password)
-        admin.add(self.admin_repeat)
-        page.add(admin)
+        # The two passwords (goldfish_passwords): {user: (password, repeat)}.
+        self.password_rows = {}
+        for user, title, text in (
+                ("root", tr("Main password", "Hauptpasswort"),
+                 tr("For everything, also the boot menu (user root). At least 12 characters. Leave empty to keep it.",
+                    "Für alles, auch das Bootmenü (Benutzer root). Mindestens 12 Zeichen. Leer lassen, um es zu "
+                    "behalten.")),
+                ("admin", tr("Admin password", "Admin-Passwort"),
+                 tr("For teaching: desktop, bookmarks, apps, Klassenraum and updates. At least 12 characters. Leave "
+                    "empty to keep it.",
+                    "Für den Unterricht: Desktop, Lesezeichen, Apps, Klassenraum und Updates. Mindestens 12 Zeichen. "
+                    "Leer lassen, um es zu behalten."))):
+            box = group(title=title, description=text)
+            if self.password_state is not None and self.password_state.get(user) not in ("long", "server"):
+                # Set before the length was checked: nobody is locked out, only told.
+                short = Adw.ActionRow(title=tr("This password may be too short", "Dieses Passwort ist vielleicht zu kurz"),
+                                      subtitle=tr("Please set one with at least 12 characters.",
+                                                  "Bitte eines mit mindestens 12 Zeichen setzen."), use_markup=False)
+                short.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
+                box.add(short)
+            rows = (Adw.PasswordEntryRow(title=tr("New password", "Neues Passwort")),
+                    Adw.PasswordEntryRow(title=tr("Repeat", "Wiederholen")))
+            for row in rows:
+                box.add(row)
+            self.password_rows[user] = rows
+            page.add(box)
 
         start = group(
             title=tr("At the start", "Beim Start"),
@@ -1876,7 +1908,7 @@ class SetupWindow(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def confirm_connect(self, entry):
-        """The security notice with the code, and the server's admin
+        """The security notice with the code, and the server's main
         password; nothing has to be done at the server."""
         dialog = Adw.AlertDialog(
             heading=tr("Is this the right server?", "Ist das der richtige Server?"),
@@ -1888,9 +1920,9 @@ class SetupWindow(Adw.ApplicationWindow):
         code.set_markup(mono(server.short_code(entry["fingerprint"]), bold=True))
         box.append(code)
         password = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True,
-                                     placeholder_text=tr("Admin password of the server", "Admin-Passwort des Servers"))
-        password.update_property([Gtk.AccessibleProperty.LABEL], [tr("Admin password of the server",
-                                                                       "Admin-Passwort des Servers")])
+                                     placeholder_text=tr("Main password of the server", "Hauptpasswort des Servers"))
+        password.update_property([Gtk.AccessibleProperty.LABEL], [tr("Main password of the server",
+                                                                       "Hauptpasswort des Servers")])
         box.append(password)
         dialog.set_extra_child(box)
         dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
@@ -1962,8 +1994,10 @@ class SetupWindow(Adw.ApplicationWindow):
                 package["device"]["server"] = server_role
             if cache_changed:
                 package["device"]["cache"] = cache_role
-        if self.admin_password.get_text():
-            package["admin"] = {"version": 1, "password": self.admin_password.get_text()}
+        new = {key: self.password_rows[user][0].get_text()
+               for user, key in (("admin", "password"), ("root", "root_password"))}
+        if any(new.values()):
+            package["admin"] = {"version": 1, **{key: value for key, value in new.items() if value}}
         wifi = self.network.get("wifi") or {}
         ssid = self.ssid.get_text().strip()
         password = None  # None: keep the saved password
@@ -2042,9 +2076,11 @@ class SetupWindow(Adw.ApplicationWindow):
         return package
 
     def on_apply(self, _button):
-        if self.admin_password.get_text() != self.admin_repeat.get_text():
-            self.show_message(tr("The two admin passwords differ.", "Die beiden Admin-Passwörter sind verschieden."))
-            return
+        for password, repeat in self.password_rows.values():
+            if password.get_text() != repeat.get_text():
+                self.show_message(tr("A password and its repetition differ.",
+                                     "Ein Passwort und seine Wiederholung sind verschieden."))
+                return
         if self.wifi_open.get_active() and self.wifi_password.get_text():
             self.show_message(tr("An open network has no password.", "Ein offenes Netzwerk hat kein Passwort."))
             return
@@ -2073,15 +2109,29 @@ class SetupWindow(Adw.ApplicationWindow):
         if policy is not None and not self.run_apply(["--server", "updates"], json.dumps(policy)):
             return
         if package:
-            self.run_apply(["-"], json.dumps(package))
+            desktop = package.get("desktop", self.desktop)
+            lessons = set(package) <= set(config.LESSON_TOPICS) and \
+                all(desktop.get(key) == self.desktop.get(key) for key in config.MAIN_DESKTOP_KEYS)
+            self.run_apply(["-"], json.dumps(package), lessons)
 
-    def run_apply(self, args, stdin=None):
-        process = subprocess.run(["pkexec", APPLY, *args], input=stdin, capture_output=True, text=True)
+    def run_apply(self, args, stdin=None, lessons=False):
+        """LESSONS: the admin password is enough for this change."""
+        process = subprocess.run(["pkexec", self.helper(lessons), *args], input=stdin, capture_output=True, text=True)
         if process.returncode == 0:
+            new = json.loads(stdin).get("admin") if args == ["-"] else None
+            if new and self.password_state is not None:
+                self.password_state = dict(self.password_state, same="still the same." in process.stderr,
+                                           **{user: "long" for user, key in (("admin", "password"), ("root", "root_password"))
+                                              if key in new})
+            elif args[0] == "--package" and is_admin():
+                self.password_state = read_json(PASSWORD_STATE) or None
             # Steps that only warn (boot menu password, wallpaper).
             warnings = [line for line in process.stderr.splitlines() if line.startswith("Warning:")]
             notes = [line for line in process.stdout.splitlines() if line.startswith("device.json on the stick")]
             message = "\n".join(warnings) or tr("Settings applied.", "Einstellungen übernommen.")
+            if "account_name and daily_restart stay" in process.stdout:
+                message += " " + tr("The account's name and the daily restart need the main password.",
+                                    "Kontoname und täglicher Neustart brauchen das Hauptpasswort.")
             if notes:
                 message += " " + tr("The device keeps its name.", "Das Gerät behält seinen Namen.")
                 if "the role teacher" in notes[0]:
@@ -2242,7 +2292,7 @@ class SetupWindow(Adw.ApplicationWindow):
             self.alert(tr("The files on the stick cannot be used", "Die Dateien auf dem Stick lassen sich so nicht verwenden"),
                        error.text(german_ui()) + "\n\n" + tr("Nothing was changed.", "Es wurde nichts verändert."))
             return
-        self.run_apply(["--package", directory, *topics])
+        self.run_apply(["--package", directory, *topics], lessons=set(topics) <= set(config.LESSON_TOPICS))
 
     def write_stick_report(self):
         """VM test: what the page USB stick shows (see GOLDFISH_STICK_REPORT)."""
@@ -2303,7 +2353,7 @@ def main():
     layout_report = args[args.index("--layout-report") + 1] if "--layout-report" in args else None
 
     def activate(app):
-        window = SetupWindow(app, page, stick, confirm, connect, change, stick_off, backup, restore)
+        window = SetupWindow(app, page, stick, confirm, connect, change, stick_off, backup, restore, "--main" in args)
         if size:
             window.set_default_size(*size)
         window.present()

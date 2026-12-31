@@ -74,7 +74,7 @@
 #
 # Checks (PASS lines): Secure Boot on; the inventory line on the stick; the
 # installer finished and the VM restarted from its disk without the stick;
-# hostname; guest logged in graphically; admin exists in wheel; first-boot
+# hostname; guest logged in graphically; admin exists, not in wheel; first-boot
 # setup applied and removed its directory; the bootc image reference is
 # registry IMAGE:latest, or IMAGE:testing with "updates": "testing" in
 # device.json from a stick for the channel "testing"; goldfish-update did not
@@ -122,7 +122,9 @@ serial_number=GF-TEST-0001
 # Generated for this run only; letters a-f and digits, which are on the same
 # keys with a German and a US keyboard layout.
 admin_password=$(openssl rand -hex 12)
+main_password=$(openssl rand -hex 12)
 echo "::add-mask::${admin_password}"
+echo "::add-mask::${main_password}"
 
 log() { echo "==> $*"; }
 pass() { echo "PASS: $*"; }
@@ -353,7 +355,8 @@ if [ "$mode" = stick ]; then
         fail "examples/config-editor.html on the stick differs from installer/stick/config-editor.html"
     put_config admin.json "{
   \"version\": 1,
-  \"password\": \"${admin_password}\"
+  \"password\": \"${admin_password}\",
+  \"root_password\": \"${main_password}\"
 }"
     put_config network.json '{
   "version": 1,
@@ -396,7 +399,7 @@ if [ "$mode" = stick ]; then
     mcopy -i "$goldfish_at" "$work/wallpaper.jpg" ::wallpaper.jpg
 fi
 if [ "$mode" = blocked ]; then
-    put_config admin.json "{\"version\": 1, \"password\": \"${admin_password}\"}"
+    put_config admin.json "{\"version\": 1, \"password\": \"${admin_password}\", \"root_password\": \"${main_password}\"}"
 fi
 if [ "$mode" = blocked ] || [ "$mode" = network ]; then
     # The rooms; "test" (blocked, typed) is one of them, vr1
@@ -565,9 +568,11 @@ if [ "$mode" = bad-config ]; then
 fi
 
 if [ "$mode" = network ]; then
-    # No configuration files: the admin password twice.
+    # No configuration files: the main password and the admin password, each twice.
     sleep 8
     screenshot 02-settings-questions.png
+    type_line "$main_password"
+    type_line "$main_password"
     type_line "$admin_password"
     type_line "$admin_password"
     wait_for 'STATE questions' 2 "the questions"
@@ -859,8 +864,13 @@ hostname=$(sudo cat "$deploy/etc/hostname")
 pass "hostname ${hostname}"
 
 sudo grep -q '^admin:' "$deploy/etc/passwd" || fail "the account admin does not exist"
-sudo grep -E '^wheel:' "$deploy/etc/group" | grep -q -w admin || fail "admin is not in wheel"
-pass "admin exists and is in wheel"
+sudo grep -E '^wheel:' "$deploy/etc/group" | grep -q -w admin && fail "admin is in wheel"
+for user in admin root; do
+    sudo grep -E "^${user}:\\\$" "$deploy/etc/shadow" > /dev/null || fail "${user} has no password"
+done
+[ "$(sudo sed -n 's/^admin:\([^:]*\):.*/\1/p' "$deploy/etc/shadow")" != "$(sudo sed -n 's/^root:\([^:]*\):.*/\1/p' "$deploy/etc/shadow")" ] ||
+    fail "admin and root have the same password"
+pass "admin exists without root rights (not in wheel); admin and root have a password each"
 
 sudo test ! -e "$var/lib/goldfish/setup" || fail "/var/lib/goldfish/setup (with the passwords) is still there"
 pass "the first-boot setup removed /var/lib/goldfish/setup"

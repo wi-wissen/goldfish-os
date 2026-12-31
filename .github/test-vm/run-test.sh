@@ -787,6 +787,9 @@ sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0
 # ssh in /etc, which firewalld prefers to the one in /usr/lib.
 [ -z "$(sudo ls -A "$deploy_etc/firewalld/zones")" ] || fail "the image has firewall zone files in /etc"
 zone_with_ssh=$(sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$here/../../system/usr/lib/firewalld/zones/goldfish.xml")
+# sudo for admin, for the test only: on a device admin has no root rights.
+put_file "$deploy_etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
 put_file "$deploy_etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
 put_file "$deploy_etc/containers/registries.conf.d/90-goldfish-test.conf" 0644 etc_t "[[registry]]
 location = \"${registry_guest}\"
@@ -851,7 +854,7 @@ wait_for_ssh
 log "first boot: the installer's settings"
 vm_ssh "hostname; id admin; cat /etc/os-release | grep -E '^(NAME|PRETTY_NAME|GOLDFISH_VERSION)='"
 [ "$(vm_ssh hostname)" = test-01 ] || fail "device name is not test-01"
-vm_ssh id -nG admin | grep -qw wheel || fail "admin is not in wheel"
+vm_ssh id -nG admin | grep -qw wheel && fail "admin is in wheel"
 vm_root "test ! -e /var/lib/goldfish/setup" || fail "the setup directory with the passwords was not removed"
 vm_root "nmcli --get-values connection.id,802-11-wireless.ssid connection show goldfish-wifi" ||
     fail "the Wi-Fi connection is missing"
@@ -859,7 +862,7 @@ vm_root "nmcli --get-values connection.id,802-11-wireless.ssid connection show g
 firefox_policy=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
 vm_ssh "jq -e '.policies.Bookmarks | length == 2' ${firefox_policy}" > /dev/null ||
     fail "the Firefox bookmarks policy is missing"
-pass "device setup from the installer's package applied (name test-01, admin in wheel, Wi-Fi, 2 bookmarks)"
+pass "device setup from the installer's package applied (name test-01, admin without the group wheel, Wi-Fi, 2 bookmarks)"
 
 log "check 29a: the applied package in /etc/goldfish/config"
 vm_root "ls -la /etc/goldfish/config; ls -la /etc/goldfish" | tee "$artifacts/etc-goldfish-config.txt"
@@ -2223,8 +2226,9 @@ if section system; then
 log "check 5: accounts and timers"
 root_password=$(vm_root "getent shadow root | cut -d: -f2")
 case "$root_password" in
-    '!'* | '*'*) pass "check 5: root is locked (password field '${root_password}')" ;;
-    *) fail "root has a usable password" ;;
+    '!'* | '*'*) fail "root has no password: the main password opens nothing" ;;
+    "$(vm_root "getent shadow admin | cut -d: -f2")") pass "check 5: root has the admin password of the installer's package until one of them is changed" ;;
+    *) fail "root has another password than the one of the installer's package" ;;
 esac
 # English messages, whatever the system language.
 sudo_guest=$(vm_root "LC_ALL=C.UTF-8 sudo -l -U guest" || true)
@@ -2234,9 +2238,10 @@ guest_groups=$(vm_ssh id -nG guest) || fail "could not read the groups of guest"
 echo "groups of guest: ${guest_groups}"
 ! grep -qw wheel <<< "$guest_groups" || fail "guest is in wheel"
 pass "check 5: guest has no sudo and is not in wheel"
-[ "$(vm_root_succeeds "runuser -u guest -- test -x /usr/bin/goldfish-update-now")" = no ] ||
+[ "$(vm_root_succeeds "runuser -u guest -- test -x /run/goldfish/admin/goldfish-update-now")" = no ] ||
     fail "guest can run the admin tools"
-pass "check 5: guest cannot run the admin tools"
+vm_ssh "test -x /run/goldfish/admin/goldfish-update-now" || fail "admin has no menu entry Update now"
+pass "check 5: guest cannot run the admin tools, admin can"
 [ "$(vm_ssh systemctl is-enabled bootc-fetch-apply-updates.timer || true)" = masked ] ||
     fail "bootc-fetch-apply-updates.timer is not masked"
 [ "$(vm_ssh systemctl is-active bootc-fetch-apply-updates.timer || true)" != active ] ||
@@ -2547,7 +2552,7 @@ screenshot update-notification.png
 pass "check 24: the check counts a boot once (two checks: count 2, nothing downloaded); on the third boot it downloads the update at once and the staged update sets the count back to 0 (catch-up-image.log)"
 
 log "check 3b: Update now starts goldfish-update"
-# As admin, without sudo: the polkit rule lets wheel start the service (this
+# As admin, without sudo: the polkit rule lets admin start the service (this
 # is what the "Update now" tool does).
 vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed"
 state=$(vm_ssh cat /var/lib/goldfish/update-state.json)
@@ -2701,7 +2706,7 @@ UNITS
 # it runs only for a connection to the socket.
 [ "$(vm_root_succeeds "systemctl start goldfish-check-now@1.service 2> /dev/null")" = no ] ||
     fail "goldfish-check-now@1.service could be started directly"
-# The service answers only root, guest and members of wheel.
+# The service answers only root, guest and admin.
 refused=$(vm_root "runuser -u nobody -- python3 -c 'import socket; s = socket.socket(socket.AF_UNIX); s.connect(\"/run/goldfish/check-now.sock\"); print(s.makefile().read().strip().splitlines()[-1])'")
 echo "nobody: ${refused}"
 [ "$(json_value .refused "$refused")" = true ] || fail "the check did not refuse the account nobody"
@@ -3572,15 +3577,32 @@ vm_root "rm -rf /etc/goldfish/config && mv /root/config.site /etc/goldfish/confi
     fail "the settings changed for the website screenshots could not be put back"
 [ "$(vm_ssh hostname)" = test-02 ] || fail "the device name was not put back after the website screenshots"
 
-log "Device setup: only a new admin password (the boot menu password follows)"
+log "Device setup: the main password and the admin password, one after the other"
+main_password=$(openssl rand -hex 16)
+echo "::add-mask::${main_password}"
+[ "$(vm_root "jq .same /var/lib/goldfish/password-state.json")" = true ] || fail "a device installed with one password does not say that the two are the same"
+apply_json "{\"admin\": {\"version\": 1, \"root_password\": \"${main_password}\"}}"
+[ "$(vm_root "jq .same /var/lib/goldfish/password-state.json")" = false ] || fail "the two passwords still count as the same"
+grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "user.cfg is gone"
+[ "$grub_hash_2" != "$grub_hash_1" ] || fail "the boot menu password did not change with the main password"
 new_admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${new_admin_password}"
 apply_json "{\"admin\": {\"version\": 1, \"password\": \"${new_admin_password}\"}}"
 admin_password=$new_admin_password
 [ "$(vm_ssh hostname)" = test-02 ] || fail "changing only the password changed the device name"
-grub_hash_2=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work for sudo, or user.cfg is gone"
-[ "$grub_hash_2" != "$grub_hash_1" ] || fail "the boot menu password did not change with the admin password"
-pass "Device setup: only the admin password changed; sudo works with the new one, and the boot menu password changed with it"
+grub_hash_3=$(vm_root "grep '^GRUB2_PASSWORD=grub.pbkdf2' /boot/grub2/user.cfg") || fail "the new admin password does not work, or user.cfg is gone"
+[ "$grub_hash_3" = "$grub_hash_2" ] || fail "the boot menu password changed with the admin password"
+pass "Device setup: the main password changed alone, and the boot menu password with it; then the admin password alone, and the boot menu password stayed"
+
+log "the two passwords: rights-probe.py with the device's own polkit, PAM and logind"
+sshpass -p "$admin_password" scp -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$here/rights-probe.py" admin@127.0.0.1:/tmp/rights-probe.py ||
+    fail "rights-probe.py could not be copied to the VM"
+# The test's own sudo for admin is a right no device has: away while it runs.
+vm_root "mv /etc/sudoers.d/goldfish-test /root/goldfish-test.sudoers
+    trap 'mv /root/goldfish-test.sudoers /etc/sudoers.d/goldfish-test; chvt 1' EXIT
+    ADMIN_PW=$(printf '%q' "$admin_password") MAIN_PW=$(printf '%q' "$main_password") python3 -B /tmp/rights-probe.py --separate" > "$artifacts/rights.txt" 2>&1 ||
+    fail "a password opens what it should not, or does not open what it should ($(grep '^FAIL' "$artifacts/rights.txt" | head -n 3); rights.txt)"
+pass "the admin password opens the desktop, the apps and Klassenraum only; everything else takes the main password ($(tail -n 1 "$artifacts/rights.txt"))"
 
 log "Device setup: a new Wi-Fi name without a password keeps the saved password"
 apply_json '{"network": {"version": 1, "wifi": {"ssid": "Goldfish Other"}}}'

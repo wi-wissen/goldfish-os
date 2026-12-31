@@ -21,6 +21,7 @@ rest (.github/test-vm/server-test.sh).
 """
 
 import base64
+import contextlib
 import csv
 import http.client
 import importlib.machinery
@@ -57,6 +58,7 @@ def load_script(name):
 server_mod = load_script("goldfish-server")
 client_mod = load_script("goldfish-server-client")
 PASSWORD = "richtiges Passwort"
+ADMIN_PASSWORD = "Nur-fuer-den-Unterricht"
 KEY = base64.b64encode(os.urandom(32)).decode()
 SERVER_ENTRY = {"name": "r12-01", "host": "", "address": "127.0.0.1", "roles": ["server"], "room": "r12"}
 
@@ -91,11 +93,11 @@ class SchoolServerTest(unittest.TestCase):
                    "GRUB_USER_CFG": cls.tmp + "/user.cfg", "WIFI_CONNECTION": cls.tmp + "/goldfish-wifi.nmconnection"}
         for name, value in patches.items():
             setattr(gs, name, value)
-        hashed = subprocess.run(["openssl", "passwd", "-6", PASSWORD], capture_output=True, text=True,
-                                check=True).stdout.strip()
+        hashed, admin_hash = (subprocess.run(["openssl", "passwd", "-6", password], capture_output=True, text=True,
+                                             check=True).stdout.strip() for password in (PASSWORD, ADMIN_PASSWORD))
         shadow = os.path.join(cls.tmp, "shadow")
         with open(shadow, "w") as f:
-            f.write(f"root:!:1::::::\nadmin:{hashed}:1:0:99999:7:::\n")
+            f.write(f"root:{hashed}:1:0:99999:7:::\nadmin:{admin_hash}:1:0:99999:7:::\n")
         server_mod.SHADOW = shadow
         # The server: r12-01, named in its server.json (the role by the rule).
         cls.server_side = Side(os.path.join(cls.tmp, "s"), {"version": 1, "room": "r12", "number": "01"},
@@ -176,7 +178,9 @@ class SchoolServerTest(unittest.TestCase):
         with self.client():
             with self.assertRaises(gs.ServerError) as wrong:
                 client_mod.pair("127.0.0.1", self.fingerprint(), "falsch")
-            self.assertIn("Falsches Admin-Passwort", wrong.exception.german)
+            self.assertIn("Falsches Hauptpasswort", wrong.exception.german)
+            with self.assertRaises(gs.ServerError):     # the admin password pairs nothing
+                client_mod.pair("127.0.0.1", self.fingerprint(), ADMIN_PASSWORD)
             self.assertFalse(os.path.exists(gs.PAIRING))
             with self.assertRaises(gs.ServerError):
                 client_mod.pair("127.0.0.1", "00" * 32, PASSWORD)
@@ -399,6 +403,53 @@ class SchoolServerTest(unittest.TestCase):
             client_mod.pair("127.0.0.1", self.fingerprint(), PASSWORD)
         return json.load(open(gs.PAIRING))
 
+    def test_admin_password_commands(self):
+        """goldfish-server-admin --lessons: the devices and pupils' passwords, nothing else."""
+        admin = load_script("goldfish-server-admin")
+        asked = []
+
+        class Service:
+            def ask(self, request):
+                asked.append(request)
+                if request["command"] == "accounts":
+                    return {"accounts": [
+                        {"id": "p", "username": "ali", "display_name": "Ali", "groups": ["7a"], "role": "pupil", "locked": False},
+                        {"id": "t", "username": "emil", "display_name": "Emil", "groups": [], "role": "teacher", "locked": False}]}
+                return {"password": "neu"}
+        admin.Service = Service
+        admin.devices = lambda: {"devices": []}
+
+        def answers(args, *requests):
+            out = io.StringIO()
+            with mock.patch.object(admin.sys, "argv", ["goldfish-server-admin", *args]), \
+                    mock.patch.object(admin.os, "geteuid", lambda: 0), \
+                    mock.patch.object(admin.sys, "stdin", io.StringIO("".join(json.dumps(r) + "\n" for r in requests))), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(admin.main(), 0)
+            lines = [json.loads(line) for line in out.getvalue().splitlines()]
+            self.assertEqual(lines.pop(0), {"ready": True})
+            return lines
+        devices, pupils, reset = answers(["--lessons"], {"command": "devices"}, {"command": "pupils"},
+                                         {"command": "reset_pupil", "id": "p", "role": "teacher"})
+        self.assertEqual(devices, {"devices": []})
+        self.assertEqual(pupils, {"pupils": [{"id": "p", "username": "ali", "display_name": "Ali", "groups": ["7a"]}]})
+        self.assertEqual(reset, {"password": "neu"})
+        self.assertEqual(asked[-1], {"command": "reset_password", "id": "p", "role": "pupil"})
+        asked.clear()
+        refused = ["accounts", "status", "usage", "create_account", "update_account", "delete_account", "reset_password",
+                   "password_list", "import_preview", "import_apply", "export_csv", "create_group", "update_group",
+                   "delete_group", "set_school_write", "set_pattern", "open_folder", "fix_folders", "beste_status",
+                   "beste_start", "beste_apply", "tablets_status", "tablets_put", "tablets_add", "anything", None, ["power"]]
+        for command, answer in zip(refused, answers(["--lessons"], *({"command": c, "id": "p"} for c in refused))):
+            self.assertTrue(answer.get("main_password"), command)
+        self.assertTrue(answers(["--lessons"], ["not", "an", "object"])[0]["main_password"])
+        self.assertEqual(asked, [])
+        self.assertEqual(answers([], {"command": "reset_password", "id": "t"}), [{"password": "neu"}])   # main password
+        # --lessons takes no command of Device setup's page Server.
+        with mock.patch.object(admin.sys, "argv", ["goldfish-server-admin", "--lessons", "backup"]), \
+                mock.patch.object(admin.os, "geteuid", lambda: 0), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(admin.main(), 2)
+
     def test_10_settings(self):
         side = self.server_side.config_dir
         config.write_file(os.path.join(side, "desktop.json"),
@@ -430,6 +481,13 @@ class SchoolServerTest(unittest.TestCase):
             admin = applied[0]["admin.json"]
             self.assertNotIn("password", admin)
             self.assertTrue(admin["password_hash"].startswith("$6$"))
+            # Both passwords, each its own hash; the main one beside the files
+            # for the tablets, which refuse an admin.json with an unknown key.
+            self.assertEqual({admin["password_hash"], admin["root_hash"]},
+                             {line.split(":")[1] for line in open(gs.SHADOW)})
+            index = json.loads(gs.settings_index({"admin": admin}, None)[0])
+            self.assertEqual(sorted(index["files"]["admin"]), ["boot_hash", "password_hash", "version"])
+            self.assertEqual(index["root_hash"], admin["root_hash"])
             config.check_data("admin", admin)
             config.check_data("network", applied[0]["network.json"])
             for name in ("device.json", "server.json"):

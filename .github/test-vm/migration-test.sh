@@ -213,6 +213,9 @@ for unit in goldfish-apps.service goldfish-apps-update.service; do
     sudo setfattr -h -n security.selinux -v system_u:object_r:systemd_unit_file_t:s0 "$deploy_etc/systemd/system/$unit"
 done
 zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
+# sudo for admin, for the test only: on a device admin has no root rights.
+put_file "$deploy_etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
 put_file "$deploy_etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
 put_file "$deploy_etc/containers/registries.conf.d/90-goldfish-test.conf" 0644 etc_t "[[registry]]
 location = \"${registry_guest}\"

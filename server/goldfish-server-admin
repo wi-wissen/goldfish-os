@@ -1,8 +1,13 @@
 #!/usr/bin/python3
 """The root helper of the app "Schulserver". The app starts it with pkexec
-(polkit action io.github.wi_wissen.GoldfishOS.server: the admin password)
+(polkit action io.github.wi_wissen.GoldfishOS.server: the main password)
 and talks to it over stdin and stdout, one JSON object per line, so that
 the password is asked for once per window.
+
+With the admin password the app starts goldfish-server-lessons (action
+...server-lessons), which runs this helper with --lessons: only the commands
+of LESSONS are answered then, everything else with {"error": ...,
+"main_password": true}.
 
     {"command": "devices"}  ->  {"devices": [...], "fingerprint": "..."}
     {"command": "power", "action": "wake"|"reboot"|"poweroff"|"update",
@@ -16,6 +21,10 @@ the password is asked for once per window.
             steps to set the school's secrets anew (goldfish_server_rekey.py)
     {"command": "rekey"}  ->  their state (goldfish_server_rekey.state)
     {"command": "rekey_finish"}  ->  {"ok"}: the steps are no longer shown
+
+    {"command": "pupils"}  ->  {"pupils": [{"id", "username",
+        "display_name", "groups"}]}: the accounts with the role Schüler:in
+    {"command": "reset_pupil", "id"}  ->  as reset_password, only for them
 
 Every other command (accounts, groups, folders, storage; see
 goldfish_server_accounts.AccountService.admin) is passed on to the
@@ -47,7 +56,7 @@ the day it was paired, "last_seen": ISO time in UTC), its "id" and "self"
 for the server itself. No token hash leaves this helper.
 
 With arguments it runs one action of the page Server of Device setup
-(through goldfish-apply-setup --server, which pkexec allows with the admin
+(through goldfish-apply-setup --server, which pkexec allows with the main
 password) and exits:
 
     goldfish-server-admin distribute on|off
@@ -126,6 +135,8 @@ SERVER_MEMBERS = ("server/devices.json", "server/settings.json", "server/android
 ACCOUNT_MEMBERS = ("accounts/accounts.json", "accounts/audit.log")
 # The folders of /var/srv/goldfish, as goldfish/... in the archive.
 FILES = "goldfish"
+# The commands the admin password allows (--lessons).
+LESSONS = ("devices", "power", "pupils", "reset_pupil")
 # Where a restore unpacks the archive: a hidden folder in /var/srv/goldfish
 # (no share reaches it), so that the folders move into place by rename.
 STAGING = ".goldfish-restore-"
@@ -205,6 +216,14 @@ class Service:
                 pass
             self.stream = None
         return {"error": "Der Dienst des Schulservers läuft nicht.", "offline": True}
+
+
+def pupils(service):
+    answer = service.ask({"command": "accounts"})
+    if "error" in answer:
+        return answer
+    return {"pupils": [{key: account[key] for key in ("id", "username", "display_name", "groups")}
+                       for account in answer.get("accounts", []) if account.get("role") == "pupil"]}
 
 
 class BesteSchule:
@@ -633,7 +652,8 @@ def main():
     if os.geteuid() != 0:
         print("goldfish-server-admin must run as root.", file=sys.stderr)
         return 2
-    if len(sys.argv) > 1:
+    lessons = sys.argv[1:] == ["--lessons"]
+    if len(sys.argv) > 1 and not lessons:
         return command(sys.argv[1:])
     # Tell the app that the password was accepted.
     print(json.dumps({"ready": True}), flush=True)
@@ -645,7 +665,15 @@ def main():
             request = json.loads(line)
         except ValueError:
             request = {}
-        if request.get("command") == "devices":
+        if not isinstance(request, dict):
+            request = {}
+        if lessons and request.get("command") not in LESSONS:
+            answer = {"error": "Dafür ist das Hauptpasswort nötig.", "main_password": True}
+        elif request.get("command") == "pupils":
+            answer = pupils(service)
+        elif request.get("command") == "reset_pupil":
+            answer = service.ask({"command": "reset_password", "id": request.get("id"), "role": "pupil"})
+        elif request.get("command") == "devices":
             answer = devices()
         elif request.get("command") == "power":
             answer = power(request)

@@ -17,7 +17,7 @@ there; the last section lists what only real hardware shows.
   The page *USB-Stick* of *Device setup* applies the files switched on there; files
   missing on the stick stay as they are on the device.
 - A computer with a current browser (Firefox, Chrome, Edge or Safari) for the editor.
-- The admin password of the devices.
+- The admin password and the main password of the devices.
 
 ## The way in: four steps
 
@@ -254,6 +254,16 @@ knows it.
 - [ ] Click a sign on a tile: it is removed. **Geräte**, **Alle Meldungen entfernen**
       removes the rest. Close the app: the pupils' indicators and signs disappear.
 
+### The two passwords
+
+- [ ] *Device setup* → *Gerät* on a device installed before the main password existed says
+      that the admin password is still the main password. Set another main password: the
+      note goes away.
+- [ ] Signed in as `admin`: changing the wallpaper asks for the **admin password**, the
+      Wi-Fi for the **main password** (GNOME shows the account as *Administrator*). The
+      other password is refused each time.
+- [ ] The boot menu (key *e*, user `root`) takes only the main password.
+
 ### Who may use it
 
 - [ ] On a **pupil device** (signed in as `guest`) open **Klassenraum**: it asks for
@@ -284,8 +294,8 @@ knows it.
 - Real printers are out of scope of this test.
 
 - [ ] **Secrets and the TPM** (a device with a TPM 2.0 and Wi-Fi, installed from the
-  stick with `network.json`, or updated): `sudo
-  /usr/libexec/goldfish/goldfish-secrets status` says `TPM 2.0: yes` and `encrypted`
+  stick with `network.json`, or updated): `su -c
+  "/usr/libexec/goldfish/goldfish-secrets status"` with the main password says `TPM 2.0: yes` and `encrypted`
   for every file that is there; the device **joins the Wi-Fi** after a restart (the VM
   tests have no Wi-Fi card: this is checked only here); after a firmware update it
   still does. On a device without a TPM 2.0 the status says `TPM 2.0: no` and `plain`,

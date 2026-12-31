@@ -54,13 +54,13 @@ PAGE = {
                     "id": "by-hand", "title": ("Oder von Hand verbinden", "Or connect by hand"),
                     "tag": ("Ohne Schlüssel", "Without the key"),
                     "text": (
-                        "<p>Auf dem Gerät die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> neben dem gefundenen Schulserver auf <em>Verbinden</em> klicken.</p>\n<p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem Schulserver vergleichen. Stimmt er, das Admin-Passwort des Schulservers eingeben.</p>",
-                        "<p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Connect</em> (Verbinden) next to the school server found.</p>\n<p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's admin password.</p>"),
+                        "<p>Auf dem Gerät die <em>Geräte-Einrichtung</em> öffnen. Auf der Seite <em>Server</em> neben dem gefundenen Schulserver auf <em>Verbinden</em> klicken.</p>\n<p>Der Dialog zeigt einen Code. Ihn mit dem Code auf dem Schulserver vergleichen. Stimmt er, das Hauptpasswort des Schulservers eingeben.</p>",
+                        "<p>On the device open <em>Device setup</em>. On the page <em>Server</em> click <em>Connect</em> (Verbinden) next to the school server found.</p>\n<p>The dialog shows a code. Compare it with the code on the school server. If it is the same, enter the school server's main password.</p>"),
                     "shots": [{
                         "img": "connect-dialog", "src": "connect-dialog", "crop": ["window", 260, 0, 820, 590],
-                        "alt": ("Dialog Ist das der richtige Server? mit dem Namen r12-01, dem Code zum Vergleichen, einem Feld für das Admin-Passwort des Servers und den Knöpfen Abbrechen und Verbinden.",
-                                "The dialog Ist das der richtige Server? (is this the right server) with the name r12-01, the code to compare, a field for the server's admin password and the buttons Abbrechen and Verbinden."),
-                        "caption": ("Derselbe Code wie auf dem Server? Dann das Admin-Passwort.", "The same code as on the server? Then the admin password."),
+                        "alt": ("Dialog Ist das der richtige Server? mit dem Namen r12-01, dem Code zum Vergleichen, einem Feld für das Hauptpasswort des Servers und den Knöpfen Abbrechen und Verbinden.",
+                                "The dialog Ist das der richtige Server? (is this the right server) with the name r12-01, the code to compare, a field for the server's main password and the buttons Abbrechen and Verbinden."),
+                        "caption": ("Derselbe Code wie auf dem Server? Dann das Hauptpasswort.", "The same code as on the server? Then the main password."),
                     }],
                 },
                 {

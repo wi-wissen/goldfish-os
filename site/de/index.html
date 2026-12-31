@@ -314,7 +314,7 @@
         <div class="ops">
           <div class="card">
             <h3>Einstellungen als Dateien</h3>
-            <p>Jedes Thema hat eine kleine Datei auf dem Installations-Stick, etwa WLAN, Admin-Passwort, Apps, Räume und Drucker. Ein Editor im Browser prüft die Dateien. Installierte Geräte übernehmen sie in der <em>Geräte-Einrichtung</em>.</p>
+            <p>Jedes Thema hat eine kleine Datei auf dem Installations-Stick, etwa WLAN, Passwörter, Apps, Räume und Drucker. Ein Editor im Browser prüft die Dateien. Installierte Geräte übernehmen sie in der <em>Geräte-Einrichtung</em>.</p>
             <a href="config/">Die Konfigurationsdateien</a>
           </div>
           <div class="card">
@@ -440,7 +440,7 @@
           </a>
           <a class="card" href="server/settings/">
             <h3>Einstellungen verteilen</h3>
-            <p>WLAN, Apps, Desktop, Räume, Netzlaufwerke, Klassenraum und Admin-Passwort werden einmal am Schulserver geändert. Die verbundenen Geräte holen sich die Einstellungen selbst.</p>
+            <p>WLAN, Apps, Desktop, Räume, Netzlaufwerke, Klassenraum und Passwörter werden einmal am Schulserver geändert. Die verbundenen Geräte holen sich die Einstellungen selbst.</p>
           </a>
           <a class="card" href="server/connect/">
             <h3>Alle Geräte in einer Liste</h3>
@@ -470,7 +470,7 @@
         <ol class="steps">
           <li class="card">
             <h3>Installations-Stick vorbereiten</h3>
-            <p>Den Installer auf einen USB-Stick schreiben. WLAN, Admin-Passwort und weitere Einstellungen kommen als kleine Dateien dazu. <a href="config/">Ein Editor im Browser prüft sie.</a></p>
+            <p>Den Installer auf einen USB-Stick schreiben. WLAN, Passwörter und weitere Einstellungen kommen als kleine Dateien dazu. <a href="config/">Ein Editor im Browser prüft sie.</a></p>
           </li>
           <li class="card">
             <h3>Installieren</h3>
@@ -508,7 +508,7 @@
             </ul>
           </div>
         </div>
-        <p class="note">Schüler:innen und Lehrer:innen arbeiten im gemeinsamen Konto. Es hat kein Passwort und kann nichts installieren. Das Konto admin hat ein Passwort, behält seine Dateien und darf Einstellungen ändern.</p>
+        <p class="note">Schüler:innen und Lehrer:innen arbeiten im gemeinsamen Konto. Es hat kein Passwort und kann nichts installieren. Das Konto admin hat ein Passwort und behält seine Dateien. Es ändert Desktop und Apps. Alles andere öffnet das Hauptpasswort.</p>
       </div>
     </section>
 
@@ -549,7 +549,7 @@
             <h3>Ein Stick reicht.</h3>
             <ol class="answer-steps">
               <li><b>Den Netzwerk-Stick schreiben.</b> Die Datei hat 650 MiB und passt auf einen Stick ab 2 GB. <a href="install/#choose">Welcher Stick?</a></li>
-              <li><b>Zwei Dateien auf das Laufwerk GOLDFISH legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> das Admin-Passwort. Dann fragt kein Gerät danach. <a href="config/">Die Konfigurationsdateien</a></li>
+              <li><b>Zwei Dateien auf das Laufwerk GOLDFISH legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> die Passwörter. Dann fragt kein Gerät danach. <a href="config/">Die Konfigurationsdateien</a></li>
               <li><b>Jedes Gerät vom Stick starten.</b> Raum und Nummer eingeben. Den Rest erledigt der Installer. <a href="install/#questions">Die Fragen des Installers</a></li>
             </ol>
           </article>
@@ -559,7 +559,7 @@
             <h3>Ein Stick, und die Freigabe ist gleich dabei.</h3>
             <ol class="answer-steps">
               <li><b>Den Netzwerk-Stick schreiben.</b> Die Datei hat 650 MiB und passt auf einen Stick ab 2 GB. <a href="install/#choose">Welcher Stick?</a></li>
-              <li><b>Drei Dateien auf das Laufwerk GOLDFISH legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> das Admin-Passwort. <code>netdrives.json</code> nennt die Adresse der Freigabe oder der Schul-Cloud. <a href="config/netdrives/">netdrives.json</a></li>
+              <li><b>Drei Dateien auf das Laufwerk GOLDFISH legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> die Passwörter. <code>netdrives.json</code> nennt die Adresse der Freigabe oder der Schul-Cloud. <a href="config/netdrives/">netdrives.json</a></li>
               <li><b>Jedes Gerät vom Stick starten.</b> Raum und Nummer eingeben. Danach melden sich alle in <em>Meine Dateien</em> mit ihrem bisherigen Schulkonto an. <a href="install/#questions">Die Fragen des Installers</a></li>
             </ol>
           </article>
@@ -570,7 +570,7 @@
             <p class="answer-lead">Für ein paar Geräte braucht es noch keinen Schulserver. Der Verbindungsschlüssel auf dem Stick hält den Weg dorthin offen.</p>
             <ol class="answer-steps">
               <li><b>Den Netzwerk-Stick schreiben.</b> Die Datei hat 650 MiB und passt auf einen Stick ab 2 GB. <a href="install/#choose">Welcher Stick?</a></li>
-              <li><b>Drei Dateien auf das Laufwerk GOLDFISH legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> das Admin-Passwort. Für <code>server.json</code> im Editor auf <em>Schlüssel erzeugen</em> klicken. <a href="config/server/">server.json</a></li>
+              <li><b>Drei Dateien auf das Laufwerk GOLDFISH legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> die Passwörter. Für <code>server.json</code> im Editor auf <em>Schlüssel erzeugen</em> klicken. <a href="config/server/">server.json</a></li>
               <li><b>Jedes Gerät vom Stick starten.</b> Raum und Nummer eingeben. Wird später ein Gerät zum Schulserver, verbinden sich die anderen von selbst. <a href="server/connect/">Geräte verbinden</a></li>
             </ol>
           </article>
@@ -580,7 +580,7 @@
             <h3>Ein Stick für alle Geräte.</h3>
             <ol class="answer-steps">
               <li><b>Den vollen Stick schreiben.</b> Er bringt das System mit und braucht für die Installation kein Netzwerk. <a href="install/#choose">Welcher Stick?</a></li>
-              <li><b>Die Einstellungen einmal auf den Stick legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> das Admin-Passwort. <code>rooms.json</code> nennt die Räume und ihre Drucker. <a href="config/rooms/">rooms.json</a></li>
+              <li><b>Die Einstellungen einmal auf den Stick legen.</b> <code>network.json</code> enthält das WLAN, <code>admin.json</code> die Passwörter. <code>rooms.json</code> nennt die Räume und ihre Drucker. <a href="config/rooms/">rooms.json</a></li>
               <li><b>Die Geräte nacheinander starten.</b> Raum und Nummer eingeben. <code>inventory.csv</code> auf dem Stick sammelt alle Geräte. <a href="install/#after">Die Inventarliste</a></li>
             </ol>
             <p class="answer-note">Spätere Änderungen übernimmt jedes Gerät vom Stick in der <em>Geräte-Einrichtung</em>. Mit einem Schulserver holen sich die Geräte sie selbst.</p>

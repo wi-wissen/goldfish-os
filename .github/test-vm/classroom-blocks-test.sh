@@ -16,7 +16,7 @@
 #             Before: the device node has guest's ACL (udev's uaccess) and
 #             gvfs mounts it. Blocked: the mount ends (gvfs's process for the
 #             device is ended), the node has no ACL,
-#             guest cannot open it and gvfs cannot mount it, admin (wheel)
+#             guest cannot open it and gvfs cannot mount it, admin (the owner)
 #             can, a device plugged in while blocked gets no ACL, the taskbar
 #             says it. Unblocked: the ACL is back without plugging it in
 #             again, gvfs mounts it. If QEMU has no usb-mtp or the guest does
@@ -236,7 +236,7 @@ cr_32p() {
     cr_avc classroom-media-avc.txt
     [ "$(cr_media_acl "$blocked_node")" = 0 ] || fail "${blocked_node} still has an ACL for guest while blocked (${out}, classroom-media-avc.txt)"
     as_guest "test -w ${blocked_node}" && fail "guest can still open ${blocked_node} for writing while blocked (${out})"
-    vm_ssh "test -w ${blocked_node}" || fail "admin (wheel) cannot open ${blocked_node} while blocked (${out})"
+    vm_ssh "test -w ${blocked_node}" || fail "admin (the owner) cannot open ${blocked_node} while blocked (${out})"
     if [ "$kind" = mtp ]; then
         [ "$(cr_mtp_mounted)" = 0 ] || fail "the MTP device is still mounted while blocked"
         uri=$(cr_mtp_uri)
@@ -289,7 +289,7 @@ cr_32p() {
     fi
     monitor "device_del crmtp" || true
     vm_root "rm -f /run/udev/rules.d/69-goldfish-test-media.rules; udevadm control --reload" || true
-    pass "check 32p (${kind}): ${node} had guest's ACL; blocked: no ACL, root:wheel 0660, guest cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; guest cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL, root:root and 0664 are back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
+    pass "check 32p (${kind}): ${node} had guest's ACL; blocked: no ACL, admin:root 0660, guest cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; guest cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL, root:root and 0664 are back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
 }
 
 cr_32q() {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Q/CHlGOkkG9Lov1RYFLEXiLxcWXLekfy6nUqRYryUZU=' 'sha256-yVFdGBLpkHXg7M8jLJGoNSE0KCj+z1BbV81WuYdzgoE=' 'sha256-Za2vnZY6z5mc2VgpZgWxPnQqzsxoSq8OkH0UO48E790='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kvW+RdjWb8jtR8PdIBKZrIMu7h5u92jWWppZighsMac=' 'sha256-S+evPA7KDXBU0HecEF4slobRm5KUZrRirXhPS2xL44k=' 'sha256-Za2vnZY6z5mc2VgpZgWxPnQqzsxoSq8OkH0UO48E790='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -730,14 +730,25 @@ var GoldfishCore = (function () {
   }
 
   function checkAdmin(c, obj) {
-    c.keys([], obj, ["version", "password"], ["password"]);
-    var password = c.text([], obj, "password");
-    if (password === EXAMPLE_ADMIN_PASSWORD) {
-      c.add(["password"], '"password" is still the example value "change-me".',
-        '"password" ist noch der Beispielwert "change-me".');
-    } else if (password !== null && codePoints(password) < ADMIN_PASSWORD_MIN) {
-      c.add(["password"], '"password" needs at least ' + ADMIN_PASSWORD_MIN + " characters.",
-        '"password" braucht mindestens ' + ADMIN_PASSWORD_MIN + " Zeichen.");
+    // The admin password and the main password; a stick may hold only one of them.
+    var names = ["password", "root_password"];
+    c.keys([], obj, ["version"].concat(names));
+    var values = names.map(function (key) { return c.text([], obj, key); });
+    if (!obj.has("password") && !obj.has("root_password")) {
+      c.add([], '"password" is missing.', '"password" fehlt.');
+    }
+    names.forEach(function (key, index) {
+      if (values[index] === EXAMPLE_ADMIN_PASSWORD) {
+        c.add([key], '"' + key + '" is still the example value "change-me".',
+          '"' + key + '" ist noch der Beispielwert "change-me".');
+      } else if (values[index] !== null && codePoints(values[index]) < ADMIN_PASSWORD_MIN) {
+        c.add([key], '"' + key + '" needs at least ' + ADMIN_PASSWORD_MIN + " characters.",
+          '"' + key + '" braucht mindestens ' + ADMIN_PASSWORD_MIN + " Zeichen.");
+      }
+    });
+    if (values[0] !== null && values[0] !== EXAMPLE_ADMIN_PASSWORD && values[0] === values[1]) {
+      c.add(["root_password"], '"root_password" is the same as "password".',
+        '"root_password" ist dasselbe wie "password".');
     }
   }
 
@@ -1325,7 +1336,7 @@ var GoldfishCore = (function () {
     var m = new Map([["version", VERSION]]);
     if (topic === "device") { m.set("room", ""); m.set("number", ""); }
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
-    if (topic === "admin") m.set("password", "");
+    if (topic === "admin") { m.set("password", ""); m.set("root_password", ""); }
     if (topic === "desktop") m.set("account_name", lang === "de" ? "Schule" : "School");
     if (topic === "classroom") m.set("private_key", "");
     if (topic === "server") m.set("key", "");
@@ -1483,8 +1494,9 @@ var GoldfishEditor = (function () {
       noWifiNote: "Without a Wi-Fi network: network cable only.",
       wifiNote: "With the Wi-Fi password this file holds a password: keep the stick in a safe place.",
       // admin
-      adminNote: "This file holds the admin password: keep the stick in a safe place. Without admin.json the installer asks on every device.",
-      admin: "Admin password", adminHint: "Also the password of the boot menu. At least 12 characters.",
+      adminNote: "This file holds the passwords: keep the stick in a safe place. The installer asks on every device for one that is missing here.",
+      admin: "Admin password", adminHint: "For teaching (account admin): desktop, bookmarks, apps, Klassenraum, updates. At least 12 characters.",
+      mainPass: "Main password", mainPassHint: "For everything, also the boot menu (user root). At least 12 characters, different from the admin password.",
       wifiPass: "Wi-Fi password", wifiPassHint: "8 to 63 characters. Empty: the installer asks on every device.",
       openWifi: "Open network without password",
       showPasswords: "Show passwords",
@@ -1529,13 +1541,6 @@ var GoldfishEditor = (function () {
       dailyRestart: "Restart for a new day", dailySchool: "As the school says (desktop.json, off without it)", dailyOn: "On", dailyOff: "Off",
       accountName: "Name of the shared account", accountNameHint: "Shown on the login screen, for example School or Library. Empty: Guest, in the language of the system.",
       schoolDaily: "Restart devices for a new day",
-      onlyReleased: "Only released printers",
-      onlyReleasedHint: "Only the printers of this file are used, also while it lists none. Without a printer and without this, every printer in the network appears.",
-      keepFiles: "Keep files after signing out", keepFilesSchool: "Keep files after signing out on all devices",
-      keepFilesHint: "Files saved only on the device, for a few days. Without browser data and hidden files. In the account admin they are in the folder Kept files.",
-      keep_session_mb: "Megabytes per session", keep_session_mbHint: "If it is more, nothing of this session is kept. Without a value: 500.",
-      keep_days: "Days", keep_daysHint: "Then they are deleted. Without a value: 14.",
-      keep_disk_percent: "Percent of the disk", keep_disk_percentHint: "For all sessions together; the oldest goes first. Without a value: 10.",
       dailyRestartHint: "A device that was used and stayed on or asleep over night restarts as soon as nobody uses it. Files saved only on the device are gone then.",
       classroomNote: "The school key lets the app Classroom (Klassenraum) view, control, lock and switch the devices of a room. Generate it once and put the same classroom.json on every stick of the school. It holds a secret key: keep the stick in a safe place.",
       generateKey: "Generate key", replaceKey: "Replace the school key? Devices installed with the old key cannot be reached with the new one until they read it from a stick.",
@@ -1587,8 +1592,9 @@ var GoldfishEditor = (function () {
       hidden: "Verstecktes Netz (zeigt seinen Namen nicht)",
       noWifiNote: "Ohne WLAN: nur Netzwerkkabel.",
       wifiNote: "Mit dem WLAN-Passwort enthält diese Datei ein Passwort: den Stick sicher aufbewahren.",
-      adminNote: "Diese Datei enthält das Admin-Passwort: den Stick sicher aufbewahren. Ohne admin.json fragt der Installer auf jedem Gerät.",
-      admin: "Admin-Passwort", adminHint: "Auch das Passwort des Bootmenüs. Mindestens 12 Zeichen.",
+      adminNote: "Diese Datei enthält die Passwörter: den Stick sicher aufbewahren. Fehlt eines, fragt der Installer auf jedem Gerät danach.",
+      admin: "Admin-Passwort", adminHint: "Für den Unterricht (Konto admin): Desktop, Lesezeichen, Apps, Klassenraum, Updates. Mindestens 12 Zeichen.",
+      mainPass: "Hauptpasswort", mainPassHint: "Für alles, auch das Bootmenü (Benutzer root). Mindestens 12 Zeichen, anders als das Admin-Passwort.",
       wifiPass: "WLAN-Passwort", wifiPassHint: "8 bis 63 Zeichen. Leer: Der Installer fragt auf jedem Gerät.",
       openWifi: "Offenes Netz ohne Passwort",
       showPasswords: "Passwörter anzeigen",
@@ -1628,13 +1634,6 @@ var GoldfishEditor = (function () {
       dailyRestart: "Für einen neuen Tag neu starten", dailySchool: "Wie die Schule vorgibt (desktop.json, sonst aus)", dailyOn: "Ein", dailyOff: "Aus",
       accountName: "Name des gemeinsamen Kontos", accountNameHint: "Steht auf dem Anmeldebildschirm, zum Beispiel Schule oder Bibliothek. Leer: Gast, in der Sprache des Systems.",
       schoolDaily: "Geräte für einen neuen Tag neu starten",
-      onlyReleased: "Nur freigegebene Drucker",
-      onlyReleasedHint: "Nur die Drucker dieser Datei gelten, auch wenn sie noch keinen nennt. Ohne Drucker und ohne diese Einstellung erscheint jeder Drucker im Netz.",
-      keepFiles: "Dateien nach dem Abmelden aufheben", keepFilesSchool: "Dateien nach dem Abmelden auf allen Geräten aufheben",
-      keepFilesHint: "Nur auf dem Gerät gespeicherte Dateien, für ein paar Tage. Ohne Browserdaten und versteckte Dateien. Im Konto admin liegen sie im Ordner „Aufgehobene Dateien“.",
-      keep_session_mb: "Megabyte je Sitzung", keep_session_mbHint: "Ist es mehr, wird von dieser Sitzung nichts aufgehoben. Ohne Angabe: 500.",
-      keep_days: "Tage", keep_daysHint: "Danach werden sie gelöscht. Ohne Angabe: 14.",
-      keep_disk_percent: "Prozent der Festplatte", keep_disk_percentHint: "Für alle Sitzungen zusammen, die älteste fällt zuerst weg. Ohne Angabe: 10.",
       dailyRestartHint: "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.",
       classroomNote: "Mit dem Schulschlüssel zeigt, steuert, sperrt und schaltet die App Klassenraum die Geräte eines Raums. Einmal erzeugen und dieselbe classroom.json auf jeden Stick der Schule legen. Sie enthält einen geheimen Schlüssel: den Stick sicher aufbewahren.",
       generateKey: "Schlüssel erzeugen", replaceKey: "Den Schulschlüssel ersetzen? Geräte mit dem alten Schlüssel sind mit dem neuen erst erreichbar, wenn sie ihn vom Stick eingelesen haben.",
@@ -1655,7 +1654,7 @@ var GoldfishEditor = (function () {
     en: {
       device: ["Room and number of one device", "the installer asks for room and number on every device."],
       network: ["Wi-Fi network and its password", "network cable only."],
-      admin: ["Admin password", "the installer asks for the admin password on every device."],
+      admin: ["Passwords", "the installer asks for the main password and the admin password on every device."],
       apps: ["Apps added, removed or replaced", "the default app list."],
       desktop: ["Bookmarks, wallpaper, pointer speeds, layout, appearance", "no bookmarks, the system's wallpaper and pointer speeds, the taskbar, a light style with blue."],
       rooms: ["Rooms and their printers", "the room is typed in; printers are found in the network automatically."],
@@ -1666,7 +1665,7 @@ var GoldfishEditor = (function () {
     de: {
       device: ["Raum und Nummer eines Geräts", "Der Installer fragt auf jedem Gerät nach Raum und Nummer."],
       network: ["WLAN und sein Passwort", "nur Netzwerkkabel."],
-      admin: ["Admin-Passwort", "Der Installer fragt auf jedem Gerät nach dem Admin-Passwort."],
+      admin: ["Passwörter", "Der Installer fragt auf jedem Gerät nach Hauptpasswort und Admin-Passwort."],
       apps: ["Apps hinzufügen, entfernen oder ersetzen", "die Standardliste der Apps."],
       desktop: ["Lesezeichen, Hintergrundbild, Zeigergeschwindigkeit, Anordnung, Darstellung", "keine Lesezeichen, Hintergrundbild und Zeigergeschwindigkeit des Systems, die Taskleiste, der helle Stil mit Blau."],
       rooms: ["Räume und ihre Drucker", "Der Raum wird eingetippt; Drucker werden im Netz automatisch gefunden."],
@@ -1685,13 +1684,13 @@ var GoldfishEditor = (function () {
 
   var ORDER = {
     network: ["version", "wifi"], wifi: ["ssid", "password", "hidden"],
-    admin: ["version", "password"],
-    device: ["version", "room", "number", "role", "login", "daily_restart", "keep_files", "updates"], classroom: ["version", "private_key"],
+    admin: ["version", "password", "root_password"],
+    device: ["version", "room", "number", "role", "login", "daily_restart", "updates"], classroom: ["version", "private_key"],
     server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
-    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "keep_files", "account_name"], pointer: ["touchpad_speed", "mouse_speed"],
-    appearance: ["style", "accent", "wallpaper"], keep_files: ["keep", "session_mb", "days", "disk_percent"],
-    rooms: ["version", "rooms", "printers", "default_printers", "only_released_printers"], room: ["name", "printers"],
+    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"], pointer: ["touchpad_speed", "mouse_speed"],
+    appearance: ["style", "accent", "wallpaper"],
+    rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
     service: ["name", "domain", "drives"], drive: ["name", "url", "personal"], netdrives: ["version", "services"]
   };
 
@@ -1869,39 +1868,6 @@ var GoldfishEditor = (function () {
       return select;
     }
 
-    // Keeping files of the shared account, with its limits while it is on.
-    // "school", the device's default, leaves the key out.
-    function keepFiles(topic, m, school) {
-      var keep = m.get("keep_files");
-      if (m.has("keep_files") && !isMap(keep)) return wrongPart(topic, function () { m.delete("keep_files"); });
-      var current = isMap(keep) ? keep.get("keep") : undefined, parts = [];
-      function choose(value) {
-        if (value === "school") m.delete("keep_files");
-        else {
-          if (!isMap(keep)) C.put(m, "keep_files", keep = new Map(), ORDER[topic]);
-          C.put(keep, "keep", value, ORDER.keep_files);
-        }
-        restructure(topic);
-      }
-      if (school) parts.push(check(t("keepFilesSchool"), current === "on", function (on) { choose(on ? "on" : "off"); }),
-        el("p", { cls: "ge-note", text: t("keepFilesHint") }));
-      else {
-        var options = [["school", t("dailySchool")], ["on", t("dailyOn")], ["off", t("dailyOff")]];
-        if (typeof current === "string" && !options.some(function (o) { return o[0] === current; })) options.push([current, current]);
-        var select = el("select", { kids: options.map(function (o) { return el("option", { value: o[0], text: o[1] }); }) });
-        select.value = typeof current === "string" ? current : "school";
-        select.addEventListener("change", function () { choose(select.value); });
-        parts.push(field(t("keepFiles"), select, t("keepFilesHint")));
-      }
-      if (current === "on") {
-        parts.push(el("div", { cls: "grid", kids: ORDER.keep_files.slice(1).map(function (key) {
-          return field(t("keep_" + key), text(topic, keep, key, { order: ORDER.keep_files, inputmode: "numeric", emptyDeletes: true,
-            parse: function (value) { return /^\s*\d{1,9}\s*$/.test(value) ? Number(value) : value; } }), t("keep_" + key + "Hint"));
-        }) }));
-      }
-      return el("div", { kids: parts });
-    }
-
     FORMS.device = function (topic, m) {
       return [el("p", { cls: "ge-note", text: t("deviceNote") }),
         el("div", { cls: "grid", kids: [
@@ -1922,7 +1888,6 @@ var GoldfishEditor = (function () {
         }),
         el("p", { cls: "ge-note", text: t("loginScreenHint") }),
         field(t("dailyRestart"), dailyRestart(topic, m), t("dailyRestartHint")),
-        keepFiles(topic, m, false),
         field(t("updates"), text(topic, m, "updates", { emptyDeletes: true, order: ORDER.device }), t("updatesHint"))];
     };
 
@@ -2000,7 +1965,8 @@ var GoldfishEditor = (function () {
 
     FORMS.admin = function (topic, m) {
       return [el("p", { cls: "ge-note", text: t("adminNote") }),
-        field(t("admin"), text(topic, m, "password", { password: true, order: ORDER.admin }), t("adminHint")),
+        field(t("mainPass"), text(topic, m, "root_password", { password: true, emptyDeletes: true, order: ORDER.admin }), t("mainPassHint")),
+        field(t("admin"), text(topic, m, "password", { password: true, emptyDeletes: true, order: ORDER.admin }), t("adminHint")),
         check(t("showPasswords"), showPasswords, function (on) { showPasswords = on; render(topic); })];
     };
 
@@ -2121,8 +2087,7 @@ var GoldfishEditor = (function () {
           else if (m.has("daily_restart")) m.set("daily_restart", "off");
           changed(topic);
         }),
-        el("p", { cls: "ge-note", text: t("dailyRestartHint") }),
-        keepFiles(topic, m, true)];
+        el("p", { cls: "ge-note", text: t("dailyRestartHint") })];
     };
 
     function lowerEq(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }
@@ -2238,13 +2203,7 @@ var GoldfishEditor = (function () {
       }
 
       return [el("p", { cls: "ge-note", text: t("roomsNote") }),
-        el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) }),
-        check(t("onlyReleased"), m.get("only_released_printers") === true, function (on) {
-          if (on) C.put(m, "only_released_printers", true, ORDER.rooms);
-          else m.delete("only_released_printers");
-          changed(topic);
-        }),
-        el("p", { cls: "ge-note", text: t("onlyReleasedHint") })].concat(parts);
+        el("fieldset", { kids: [el("legend", { text: t("printers") })].concat(printerItems) })].concat(parts);
     };
 
     FORMS.netdrives = function (topic, m) {

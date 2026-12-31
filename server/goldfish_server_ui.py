@@ -1302,7 +1302,7 @@ class FoldersPage(Page):
             if "error" in answer:
                 error_toast(self, answer)
                 return
-            # GNOME's admin:// location (gvfs), with the admin password.
+            # GNOME's admin:// location (gvfs), with the main password.
             try:
                 Gio.AppInfo.launch_default_for_uri("admin://" + answer["path"], None)
             except GLib.Error:
@@ -1751,6 +1751,89 @@ class StoragePage(Page):
                 "read_only": self.data.get("read_only")}
 
 
+# --- New passwords for Schüler:innen: teacher mode, and the admin password ------------------
+
+def pupil_view(model, reset):
+    """The list of Schüler:innen, each with "Passwort neu setzen" (RESET)."""
+    def setup(_factory, item, key):
+        if key == "action":
+            button = Gtk.Button(label="Passwort neu setzen")
+            button.connect("clicked", lambda b: reset(b.pupil))
+            item.set_child(button)
+        else:
+            item.set_child(Gtk.Box(spacing=6))
+
+    def bind(_factory, item, key):
+        pupil = item.get_item().data
+        widget = item.get_child()
+        if key == "action":
+            widget.pupil = pupil
+            return
+        while widget.get_first_child():
+            widget.remove(widget.get_first_child())
+        if key == "groups":
+            for name in pupil["groups"]:
+                widget.append(badge(name, grey=True))
+        else:
+            widget.append(Gtk.Label(label=pupil[key], xalign=0))
+    view = Gtk.ColumnView(model=Gtk.NoSelection(model=model), show_row_separators=True, vexpand=True)
+    view.add_css_class("data-table")
+    for key, title, expand in (("display_name", "Name", True), ("username", "Benutzername", True),
+                               ("groups", "Gruppen", True), ("action", "", False)):
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", setup, key)
+        factory.connect("bind", bind, key)
+        view.append_column(Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand))
+    return view
+
+
+def pupil_matches(pupil, text):
+    text = text.strip().lower()
+    return not text or any(text in s.lower() for s in [pupil["display_name"], pupil["username"]] + pupil["groups"])
+
+
+class PupilsPage(Page):
+    """What the admin password opens of the accounts: the list of
+    Schüler:innen and "Passwort neu setzen" (the root helper refuses more)."""
+
+    title = "Schüler:innen"
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="Name, Benutzername, Gruppe …",
+                                      margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+        self.search.connect("search-changed", lambda _e: self.filter.changed(Gtk.FilterChange.DIFFERENT))
+        self.store = Gio.ListStore(item_type=Item)
+        self.filter = Gtk.CustomFilter.new(lambda item: pupil_matches(item.data, self.search.get_text()))
+        self.body.append(self.search)
+        self.body.append(Gtk.ScrolledWindow(child=pupil_view(Gtk.FilterListModel(model=self.store, filter=self.filter),
+                                                            self.reset), vexpand=True))
+
+    def refresh(self):
+        def loaded(answer):
+            if "error" in answer:
+                error_toast(self, answer)
+                return
+            self.store.remove_all()
+            for pupil in sorted(answer["pupils"], key=lambda p: p["display_name"].lower()):
+                self.store.append(Item(pupil))
+            self.report["pupils"] = answer["pupils"]
+            self.window.page_loaded(self)
+        self.ask({"command": "pupils"}, loaded)
+
+    def reset(self, pupil):
+        def done(answer):
+            if "error" in answer:
+                error_toast(self, answer)
+                return
+            password_dialog(self.window, answer["display_name"], answer["password"])
+            self.report["reset"] = {"username": pupil["username"], "password": answer["password"]}
+        self.ask({"command": "reset_pupil", "id": pupil["id"]}, done)
+
+    def write_report(self):
+        return self.report
+
+
 # --- Teacher mode ---------------------------------------------------------------------------
 
 class TeacherWindow(Adw.ApplicationWindow):
@@ -1773,14 +1856,7 @@ class TeacherWindow(Adw.ApplicationWindow):
         self.store = Gio.ListStore(item_type=Item)
         self.filter = Gtk.CustomFilter.new(self.matches)
         self.filtered = Gtk.FilterListModel(model=self.store, filter=self.filter)
-        view = Gtk.ColumnView(model=Gtk.NoSelection(model=self.filtered), show_row_separators=True, vexpand=True)
-        view.add_css_class("data-table")
-        for key, title, expand in (("display_name", "Name", True), ("username", "Benutzername", True),
-                                   ("groups", "Gruppen", True), ("action", "", False)):
-            factory = Gtk.SignalListItemFactory()
-            factory.connect("setup", self.setup_cell, key)
-            factory.connect("bind", self.bind_cell, key)
-            view.append_column(Gtk.ColumnViewColumn(title=title, factory=factory, expand=expand))
+        view = pupil_view(self.filtered, self.reset)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         bar = Gtk.Box()
         bar.append(self.search)
@@ -1797,35 +1873,11 @@ class TeacherWindow(Adw.ApplicationWindow):
         self.set_content(self.toasts)
         self.load()
 
-    def setup_cell(self, _factory, item, key):
-        if key == "action":
-            button = Gtk.Button(label="Passwort neu setzen")
-            button.connect("clicked", lambda b: self.reset(b.pupil))
-            item.set_child(button)
-        else:
-            item.set_child(Gtk.Box(spacing=6))
-
-    def bind_cell(self, _factory, item, key):
-        pupil = item.get_item().data
-        widget = item.get_child()
-        if key == "action":
-            widget.pupil = pupil
-            return
-        while widget.get_first_child():
-            widget.remove(widget.get_first_child())
-        if key == "groups":
-            for name in pupil["groups"]:
-                widget.append(badge(name, grey=True))
-        else:
-            label = Gtk.Label(label=pupil[key], xalign=0)
-            widget.append(label)
-
     def matches(self, item):
-        text = self.search.get_text().strip().lower()
         pupil = item.data
         if self.scope.get_selected() == 0 and not set(pupil["groups"]) & set(self.own_groups):
             return False
-        return not text or any(text in s.lower() for s in [pupil["display_name"], pupil["username"]] + pupil["groups"])
+        return pupil_matches(pupil, self.search.get_text())
 
     def load(self):
         def loaded(answer):

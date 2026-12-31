@@ -551,14 +551,25 @@ var GoldfishCore = (function () {
   }
 
   function checkAdmin(c, obj) {
-    c.keys([], obj, ["version", "password"], ["password"]);
-    var password = c.text([], obj, "password");
-    if (password === EXAMPLE_ADMIN_PASSWORD) {
-      c.add(["password"], '"password" is still the example value "change-me".',
-        '"password" ist noch der Beispielwert "change-me".');
-    } else if (password !== null && codePoints(password) < ADMIN_PASSWORD_MIN) {
-      c.add(["password"], '"password" needs at least ' + ADMIN_PASSWORD_MIN + " characters.",
-        '"password" braucht mindestens ' + ADMIN_PASSWORD_MIN + " Zeichen.");
+    // The admin password and the main password; a stick may hold only one of them.
+    var names = ["password", "root_password"];
+    c.keys([], obj, ["version"].concat(names));
+    var values = names.map(function (key) { return c.text([], obj, key); });
+    if (!obj.has("password") && !obj.has("root_password")) {
+      c.add([], '"password" is missing.', '"password" fehlt.');
+    }
+    names.forEach(function (key, index) {
+      if (values[index] === EXAMPLE_ADMIN_PASSWORD) {
+        c.add([key], '"' + key + '" is still the example value "change-me".',
+          '"' + key + '" ist noch der Beispielwert "change-me".');
+      } else if (values[index] !== null && codePoints(values[index]) < ADMIN_PASSWORD_MIN) {
+        c.add([key], '"' + key + '" needs at least ' + ADMIN_PASSWORD_MIN + " characters.",
+          '"' + key + '" braucht mindestens ' + ADMIN_PASSWORD_MIN + " Zeichen.");
+      }
+    });
+    if (values[0] !== null && values[0] !== EXAMPLE_ADMIN_PASSWORD && values[0] === values[1]) {
+      c.add(["root_password"], '"root_password" is the same as "password".',
+        '"root_password" ist dasselbe wie "password".');
     }
   }
 
@@ -1146,7 +1157,7 @@ var GoldfishCore = (function () {
     var m = new Map([["version", VERSION]]);
     if (topic === "device") { m.set("room", ""); m.set("number", ""); }
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
-    if (topic === "admin") m.set("password", "");
+    if (topic === "admin") { m.set("password", ""); m.set("root_password", ""); }
     if (topic === "desktop") m.set("account_name", lang === "de" ? "Schule" : "School");
     if (topic === "classroom") m.set("private_key", "");
     if (topic === "server") m.set("key", "");

@@ -70,13 +70,23 @@ gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 # APPS_UPDATE_RANDOM_DELAY in school.env). Fails on a missing or invalid value.
 bash /ctx/build/update-timers.sh "$school_env" /
 
-# "Update now" can only be run by members of wheel (the admin account); its
-# menu entry uses TryExec, so the shared account does not see it. Device
+# "Update now" works for the account admin only (polkit, 10-goldfish.rules);
+# its menu entry uses TryExec with a link that only admin can reach
+# (goldfish-apply-setup --boot), so the shared account does not see it. Device
 # setup is in every account's menu: outside the admin account it asks for
-# the admin password before it shows anything.
-chgrp wheel /usr/bin/goldfish-update-now
-chmod 0750 /usr/bin/goldfish-update-now
-chmod 0755 /usr/bin/goldfish-device-setup
+# a password before it shows anything.
+chmod 0755 /usr/bin/goldfish-update-now /usr/bin/goldfish-device-setup
+
+# The account admin cannot change its own password (Settings and the program
+# passwd both use this PAM service): whoever learned it could lock the others
+# out. root sets it, in Device setup or in a terminal.
+passwd_pam=/etc/pam.d/passwd
+[ -e "$passwd_pam" ] || cp /usr/lib/pam.d/passwd "$passwd_pam"
+if ! grep -q pam_succeed_if "$passwd_pam"; then
+    sed -i '0,/^password/s//password   requisite	pam_succeed_if.so use_uid user != admin quiet\n&/' "$passwd_pam"
+fi
+grep -A1 'pam_succeed_if.so use_uid user != admin' "$passwd_pam" | grep -q 'system-auth' ||
+    { echo "The PAM service passwd does not look as expected: admin could change its own password" >&2; exit 1; }
 
 # Fail early if one of the Python tools has a syntax error, and check that
 # the shell and the Python reader of KEY=value files agree.
@@ -85,7 +95,7 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
     /usr/libexec/goldfish/goldfish-apply-setup /usr/libexec/goldfish/goldfish-apps \
     /usr/libexec/goldfish/goldfish-home-folders \
     /usr/lib/goldfish/goldfish_common.py /usr/lib/goldfish/goldfish_hosts.py \
-    /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py \
+    /usr/lib/goldfish/goldfish_config.py /usr/lib/goldfish/goldfish_update.py /usr/lib/goldfish/goldfish_passwords.py \
     /usr/libexec/goldfish/goldfish-update-channel /usr/libexec/goldfish/goldfish-account-db \
     /usr/lib/goldfish/goldfish_appearance.py /usr/libexec/goldfish/goldfish-day /usr/lib/goldfish/goldfish_day.py
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
@@ -197,8 +207,9 @@ if [ -n "$cycles" ]; then
 fi
 echo "No ordering cycles in graphical.target."
 
-# The root account must stay locked: its password field in the base image is
-# "*" (no password can match). Fail the build if that ever changes.
+# The root account is locked in the image: its password field in the base image
+# is "*" (no password can match). Fail the build if that ever changes. The
+# device gets its main password at the installation (goldfish-apply-setup).
 root_password=$(awk -F: '$1 == "root" {print $2}' /etc/shadow)
 case "$root_password" in
     '!'* | '*'*) echo "root is locked." ;;

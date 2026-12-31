@@ -4,7 +4,7 @@ side, Device setup and the app "Schulserver" share.
 A device with a role (device.json "server": true; the cache role follows in
 a later stage) answers over HTTPS on port 47110 with a self-signed
 certificate; the SHA-256 fingerprint of that certificate is its identity.
-A device pairs once (the admin password, checked by the server) and gets
+A device pairs once (the main password, checked by the server) and gets
 its own token; from then on it talks only to a peer with exactly the
 fingerprint it paired with. Certificate checks are never switched off: the
 paired certificate is the only trust anchor of the connection
@@ -35,9 +35,9 @@ Settings distribution: with "distribute settings" switched on, the school
 server hands its paired devices its own configuration files unchanged
 (DISTRIBUTED; never device.json, server.json, tokens or keys): network.json
 with the password of its own Wi-Fi connection, and the admin password as
-admin.json with the two hashes the server holds (the account's password
-hash of /etc/shadow and the boot menu's PBKDF2 hash), never the plain
-password. A device applies a changed file with goldfish-apply-setup
+admin.json with the hashes the server holds (admin's password hash of
+/etc/shadow and the boot menu's PBKDF2 hash), with the main password's hash
+(root) beside it, never a plain password. A device applies a changed file with goldfish-apply-setup
 --package, as the page USB stick does.
 
 Server change: the old server announces the new server's address and
@@ -100,6 +100,7 @@ WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnec
 # its TPM (goldfish_secrets).
 WIFI_RUNTIME = "/run/NetworkManager/system-connections/goldfish-wifi.nmconnection"
 ADMIN_USER = "admin"
+MAIN_USER = "root"
 WALLPAPER_LIMIT = 21 * 1024 * 1024
 
 # The columns of the CSV export: those of inventory.csv on the installer
@@ -540,19 +541,19 @@ def _keyfile_value(path, section, key):
 
 
 def admin_hashes():
-    """admin.json as the school server hands it out: the admin account's
-    password hash and the boot menu's PBKDF2 hash, or None. Root only."""
-    password_hash = boot_hash = None
+    """admin.json as the school server hands it out: the password hashes of
+    admin ("password_hash") and root ("root_hash", the main password) and the
+    boot menu's PBKDF2 hash (the main password too), or None. Root only."""
+    hashes, boot_hash = {}, None
     try:
         with open(SHADOW, encoding="utf-8") as f:
             for line in f:
                 fields = line.rstrip("\n").split(":")
-                if fields[0] == ADMIN_USER and len(fields) > 1:
-                    password_hash = fields[1]
-                    break
+                if fields[0] in (ADMIN_USER, MAIN_USER) and len(fields) > 1 and fields[1] and fields[1][0] not in "!*":
+                    hashes[fields[0]] = fields[1]
     except OSError:
         pass
-    if not password_hash or password_hash[0] in "!*":
+    if ADMIN_USER not in hashes:
         return None
     try:
         with open(GRUB_USER_CFG, encoding="ascii") as f:
@@ -561,7 +562,9 @@ def admin_hashes():
                     boot_hash = line.split("=", 1)[1].strip()
     except OSError:
         pass
-    admin = {"version": 1, "password_hash": password_hash}
+    admin = {"version": 1, "password_hash": hashes[ADMIN_USER]}
+    if MAIN_USER in hashes:
+        admin["root_hash"] = hashes[MAIN_USER]
     if boot_hash:
         admin["boot_hash"] = boot_hash
     return admin
@@ -606,9 +609,15 @@ def file_sha256(path):
 
 def settings_index(files, wallpaper):
     """The answer of /v1/settings (bytes, the same for the same settings)
-    and its ETag."""
-    body = json.dumps({"version": 1, "files": files, "wallpaper": file_sha256(wallpaper) if wallpaper else None},
-                      sort_keys=True, ensure_ascii=False).encode()
+    and its ETag. The main password's hash stands beside the files, not in
+    admin.json: a tablet refuses an admin.json with a key it does not know,
+    and has no use for it."""
+    index = {"version": 1, "files": files, "wallpaper": file_sha256(wallpaper) if wallpaper else None}
+    if "root_hash" in files.get("admin", {}):
+        admin = dict(files["admin"])
+        index["root_hash"] = admin.pop("root_hash")
+        index["files"] = dict(files, admin=admin)
+    body = json.dumps(index, sort_keys=True, ensure_ascii=False).encode()
     return body, '"' + hashlib.sha256(body).hexdigest()[:40] + '"'
 
 

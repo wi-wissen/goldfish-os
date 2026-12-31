@@ -421,6 +421,9 @@ ExecStart=/usr/bin/echo 'VM test: no system image download, the VM keeps the ima
 "
     fi
     zone_with_ssh=$(sudo sed 's|</zone>|  <service name="ssh"/>\n</zone>|' "$deploy/usr/lib/firewalld/zones/goldfish.xml")
+    # sudo for admin, for the test only: on a device admin has no root rights.
+    put_file "$deploy/etc/sudoers.d/goldfish-test" 0440 etc_t "admin ALL=(ALL) ALL
+"
     put_file "$deploy/etc/firewalld/zones/goldfish.xml" 0644 firewalld_etc_rw_t "$zone_with_ssh"
     sudo umount /mnt/goldfish
     sudo losetup --detach "$loop"

@@ -18,14 +18,25 @@ and README.md, "The configuration package"). Run as root.
                                          classroom back to the default
     goldfish-apply-setup --authorize     does nothing; Device setup runs it
                                          with pkexec when the shared account
-                                         opens it, so that the admin password
-                                         is asked for before anything is shown.
-                                         Prints as JSON what is known of the
-                                         admin password's length (PASSWORD_STATE)
+                                         opens it, so that a password is asked
+                                         for before anything is shown. Prints
+                                         as JSON what is known of the two
+                                         passwords (PASSWORD_STATE)
+    goldfish-apply-setup --lessons ...   as the admin password may use it
+                                         (goldfish-apply-lessons): --authorize,
+                                         "-", --package and --reset, only for
+                                         desktop.json and apps.json, and never
+                                         "account_name" and "daily_restart" of
+                                         desktop.json. Everything else takes
+                                         the main password (goldfish_passwords)
     goldfish-apply-setup -               Device setup's changes: a partial
                                          package as one JSON object on stdin,
                                          {"device": {...}, "network": {...},
                                          "admin": {...}, "desktop": {...}}
+    goldfish-apply-setup --collect DIR TOPIC...
+                                         as any account: prints the files of
+                                         these topics (and the wallpaper) as
+                                         JSON, for --lessons --package
     goldfish-apply-setup --check DIR [--german]
                                          only check DIR's files; prints the
                                          problems
@@ -47,7 +58,7 @@ and README.md, "The configuration package"). Run as root.
                                          "Mit Server verbinden" in Device
                                          setup: pairs this device with the
                                          server at ADDRESS whose certificate
-                                         has FINGERPRINT; the server's admin
+                                         has FINGERPRINT; the server's main
                                          password on stdin
                                          (server/goldfish-server-client pair)
     goldfish-apply-setup --server COMMAND [ARG...]
@@ -82,11 +93,13 @@ state after --reset, or when the installer's package has no such file):
                     --package applies only these five, and only
                     if the stick's device.json sets them: a stick names one
                     device, the page USB stick is for many.
-    admin.json      the admin password (account admin, created if missing,
-                    and the boot menu password). Never stored; a missing
-                    file keeps what the device has. From a school server:
-                    the account's password hash and the boot menu's hash
-                    instead of the password.
+    admin.json      "password": the admin password (account admin, created
+                    if missing, without root rights); "root_password": the
+                    main password (root and the boot menu). Never stored; a
+                    missing file or password keeps what the device has. On a
+                    device whose root has no password yet, the admin password
+                    holds for both. From a school server: the hashes of both
+                    and the boot menu's hash instead of the passwords.
     network.json    the Wi-Fi connection goldfish-wifi with its password
                     (wifi.password; without it the saved password of the
                     connection is kept); without "wifi": none (cable only).
@@ -136,11 +149,15 @@ menu password and the wallpaper. Their warnings start with "Warning:" and
 end up in the journal or, in Device setup, on the screen.
 """
 
+import base64
+import grp
 import json
 import os
+import pwd
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -148,10 +165,12 @@ import uuid
 
 sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_config as config  # noqa: E402
+import goldfish_passwords as passwords  # noqa: E402
 import goldfish_secrets as secrets_store  # noqa: E402
 from goldfish_common import DEVICE_ENV, parse_env_text, read_env_file, read_text_file  # noqa: E402
 
-ADMIN_USER = "admin"
+ADMIN_USER = passwords.ADMIN_USER
+MAIN_USER = passwords.MAIN_USER
 CONFIG_DIR = config.CONFIG_DIR
 WIFI_CONNECTION = "/etc/NetworkManager/system-connections/goldfish-wifi.nmconnection"
 WALLPAPER = os.path.join(CONFIG_DIR, "wallpaper.jpg")
@@ -194,11 +213,15 @@ SERVER_ADMIN = "/usr/libexec/goldfish-server/goldfish-server-admin"
 SERVER_COMMANDS = ("distribute", "updates", "change", "cache", "backup", "restore")
 # The roles of this device (school server, cache), world-readable.
 SERVER_ROLES = "/var/lib/goldfish/server-roles.json"
-# What is known of the length of a password: {"admin": "long" (at least
-# ADMIN_PASSWORD_MIN characters), "short" or "server" (a hash of the school
-# server)}. No entry: set before the length was checked. Root only: a hint for
-# Device setup, nothing depends on it.
+# For the hints in Device setup, nothing depends on it: {"admin" and "root":
+# "long" (at least ADMIN_PASSWORD_MIN characters), "short" or "server" (a hash
+# of the school server), "same": both have the same password}. No entry: set
+# before the length was checked. Readable by root and admin only.
 PASSWORD_STATE = "/var/lib/goldfish/password-state.json"
+# The menu entry "Update now" is shown to whoever can run this: a link in a
+# directory only root and admin can enter.
+ADMIN_TOOLS = "/run/goldfish/admin"
+SAME_PASSWORDS = "the admin password and the main password are still the same."   # read by Device setup
 
 
 class SetupError(Exception):
@@ -226,6 +249,12 @@ def check_state(package):
     admin = package.get("admin", {})
     if not admin.get("password") and not admin.get("password_hash") and not user_exists(ADMIN_USER):
         raise SetupError("admin.json: \"password\" is needed to create the admin account.")
+    # Two passwords that are the same would be one (as long as nobody has
+    # separated them, they are).
+    for key, other, user in (("password", "root_password", MAIN_USER), ("root_password", "password", ADMIN_USER)):
+        if admin.get(key) and not admin.get(other) and not passwords.same() and \
+                passwords.matches(admin[key], passwords.stored_hash(user)):
+            raise SetupError("The admin password and the main password must be different.")
     wifi = package.get("network", {}).get("wifi")
     if wifi and "password" not in wifi and not secrets_store.wifi_path():
         raise SetupError("network.json: \"wifi\" has no \"password\" and no Wi-Fi connection is saved. "
@@ -323,36 +352,109 @@ def password_state():
     try:
         with open(PASSWORD_STATE, encoding="utf-8") as f:
             state = json.load(f)
-        return state if isinstance(state, dict) else {}
     except (OSError, ValueError):
-        return {}
+        state = {}
+    return dict(state if isinstance(state, dict) else {}, same=passwords.same())
 
 
-def note_password(user, password):
-    """Keep what the hint in Device setup needs of USER's new password
-    (None: a school server's hash)."""
-    known = "server" if password is None else \
-        "long" if len(password) >= config.ADMIN_PASSWORD_MIN else "short"
-    config.write_file(PASSWORD_STATE, dict(password_state(), **{user: known}), 0o600)
+def write_password_state(**known):
+    config.write_file(PASSWORD_STATE, dict(password_state(), **known), 0o600)
+    if user_exists(ADMIN_USER):
+        os.chown(PASSWORD_STATE, 0, pwd.getpwnam(ADMIN_USER).pw_gid)
+        os.chmod(PASSWORD_STATE, 0o640)
 
 
-def set_admin(password, password_hash=None):
-    """The admin account with PASSWORD, or with PASSWORD_HASH (a school
-    server's hash, chpasswd -e); both go on stdin."""
-    if not user_exists(ADMIN_USER):
-        # Home under /var/home (Fedora's useradd default); wheel gives sudo.
-        run("useradd", "--create-home", "--groups", "wheel", "--comment", "Admin", ADMIN_USER)
-        print(f"Account {ADMIN_USER} created.")
-    else:
-        run("usermod", "--append", "--groups", "wheel", ADMIN_USER)
+def set_password(user, password=None, password_hash=None):
+    """USER gets PASSWORD, or PASSWORD_HASH (a school server's hash, chpasswd
+    -e); both go on stdin."""
     if password:
-        run("chpasswd", stdin=f"{ADMIN_USER}:{password}\n")
-        note_password(ADMIN_USER, password)
-        print(f"Password of {ADMIN_USER} set.")
-    elif password_hash:
-        run("chpasswd", "--encrypted", stdin=f"{ADMIN_USER}:{password_hash}\n")
-        note_password(ADMIN_USER, None)
-        print(f"Password of {ADMIN_USER} set (the school server's hash).")
+        run("chpasswd", stdin=f"{user}:{password}\n")
+        known = "long" if len(password) >= config.ADMIN_PASSWORD_MIN else "short"
+        print(f"Password of {user} set.")
+    else:
+        run("chpasswd", "--encrypted", stdin=f"{user}:{password_hash}\n")
+        known = "server"
+        print(f"Password of {user} set (the school server's hash).")
+    write_password_state(**{user: known})
+
+
+def admin_account():
+    """The account admin: created if missing, never in the group wheel, whose
+    members Fedora gives root rights (sudo, and polkit without a password)."""
+    if not user_exists(ADMIN_USER):
+        # Home under /var/home (Fedora's useradd default).
+        run("useradd", "--create-home", "--comment", "Admin", ADMIN_USER)
+        print(f"Account {ADMIN_USER} created.")
+    try:
+        in_wheel = ADMIN_USER in grp.getgrnam("wheel").gr_mem
+    except KeyError:
+        in_wheel = False
+    if in_wheel:
+        run("gpasswd", "--delete", ADMIN_USER, "wheel")
+        print(f"{ADMIN_USER} is no longer in the group wheel.")
+
+
+def admin_tools():
+    if not user_exists(ADMIN_USER):
+        return
+    os.makedirs(ADMIN_TOOLS, mode=0o750, exist_ok=True)
+    os.chown(ADMIN_TOOLS, 0, pwd.getpwnam(ADMIN_USER).pw_gid)
+    os.chmod(ADMIN_TOOLS, 0o750)
+    link = os.path.join(ADMIN_TOOLS, "goldfish-update-now")
+    if not os.path.lexists(link):
+        os.symlink("/usr/bin/goldfish-update-now", link)
+
+
+def set_passwords(admin):
+    """admin.json: the account admin and the passwords it sets."""
+    admin_account()
+    separate = not passwords.same()
+    password, main = admin.get("password"), admin.get("root_password")
+    admin_hash, main_hash = admin.get("password_hash"), admin.get("root_hash")
+    boot_hash = admin.get("boot_hash")
+    # A new device, and only one password is known: it holds for both.
+    adopt = password if passwords.stored_hash(MAIN_USER) is None and not main else None
+    if password and passwords.matches(password, passwords.stored_hash(ADMIN_USER)):
+        # Unchanged. (A new hash of it would look like another password.)
+        password = None
+    if admin_hash and not main_hash:
+        # A school server without the two passwords: one password for both,
+        # unless this device has two already.
+        if separate and passwords.stored_hash(MAIN_USER) is not None:
+            boot_hash = None
+        else:
+            main_hash = admin_hash
+    if password or admin_hash:
+        set_password(ADMIN_USER, password, admin_hash)
+    if adopt:
+        adopt_admin_password()
+    elif main_hash or (main and not passwords.matches(main, passwords.stored_hash(MAIN_USER))):
+        set_password(MAIN_USER, main, main_hash)
+    if main or adopt:
+        set_boot_menu_password(main or adopt)
+    elif boot_hash:
+        set_boot_menu_hash(boot_hash)
+
+
+def adopt_admin_password():
+    """root gets the admin password, as the same hash (passwords.same)."""
+    run("chpasswd", "--encrypted", stdin=f"{MAIN_USER}:{passwords.stored_hash(ADMIN_USER)}\n")
+    print("root has the admin password until one of them is changed.")
+    known = password_state().get(ADMIN_USER)
+    write_password_state(**({MAIN_USER: known} if known else {}))
+
+
+def migrate_passwords():
+    """Once, on a device installed when there was only the admin password:
+    root takes it over (the boot menu has it already), and admin loses its
+    root rights."""
+    if not user_exists(ADMIN_USER):
+        return
+    admin_account()
+    if passwords.stored_hash(MAIN_USER) is None and passwords.stored_hash(ADMIN_USER):
+        adopt_admin_password()
+    elif not os.path.exists(PASSWORD_STATE):
+        write_password_state()
 
 
 def write_boot_file(path, text):
@@ -368,7 +470,7 @@ def write_boot_file(path, text):
 
 
 def set_boot_menu_password(password):
-    """Protect the boot menu (GRUB) with the admin password.
+    """Protect the boot menu (GRUB) with the main password.
 
     Without it, anyone at the boot menu could press "e" and change the kernel
     command line, for example to skip the reset of the shared account or to
@@ -398,7 +500,7 @@ def set_boot_menu_password(password):
         detail = error if not isinstance(error, subprocess.CalledProcessError) else \
             f"{error.cmd[0]} failed (exit status {error.returncode})"
         warn(f"the boot menu password could not be set ({detail}). "
-             "Set the admin password again in Device setup.")
+             "Set the main password again in Device setup.")
         return
     set_boot_menu_hash(match.group(0))
 
@@ -412,7 +514,7 @@ def set_boot_menu_hash(boot_hash):
         detail = error if not isinstance(error, subprocess.CalledProcessError) else \
             f"{error.cmd[0]} failed (exit status {error.returncode})"
         warn(f"the boot menu password could not be set ({detail}). "
-             "Set the admin password again in Device setup.")
+             "Set the main password again in Device setup.")
         return
     print("Boot menu password set.")
 
@@ -802,16 +904,13 @@ def apply(package, package_dir, reset=(), first_boot=False):
     RESET back to their default. PACKAGE_DIR holds the files the package
     names (the wallpaper)."""
     check_state(package)
-    admin_password = package.get("admin", {}).get("password", "")
-    admin_hash = package.get("admin", {}).get("password_hash", "")
     if "device" in package:
         apply_device(package["device"])
-    if admin_password or admin_hash or not user_exists(ADMIN_USER):
-        set_admin(admin_password, admin_hash)
-    if admin_password:
-        set_boot_menu_password(admin_password)
-    elif package.get("admin", {}).get("boot_hash"):
-        set_boot_menu_hash(package["admin"]["boot_hash"])
+    if "admin" in package:
+        set_passwords(package["admin"])
+        admin_tools()
+        if passwords.same() and not first_boot:
+            warn(SAME_PASSWORDS)
     if "network" in package:
         apply_network(package["network"])
     if "apps" in package or "apps" in reset:
@@ -951,6 +1050,117 @@ def read_stdin_package(directory):
     return package
 
 
+# --- What the admin password may do ------------------------------------------------
+
+def lesson_topics(topics):
+    refused = sorted(set(topics) - set(config.LESSON_TOPICS))
+    if refused:
+        raise SetupError(f"{', '.join(refused)}: this needs the main password.")
+
+
+def kept_desktop():
+    """The keys of the device's desktop.json that only the main password
+    changes."""
+    current = config.load_applied("desktop", CONFIG_DIR) or {}
+    return {key: current[key] for key in config.MAIN_DESKTOP_KEYS if key in current}
+
+
+def lesson_package(package):
+    """PACKAGE as the admin password may apply it: other topics are refused;
+    desktop.json keeps the device's MAIN_DESKTOP_KEYS."""
+    lesson_topics(package)
+    if "desktop" in package:
+        kept = kept_desktop()
+        wanted = package["desktop"]
+        if any(key in wanted and wanted[key] != kept.get(key) for key in config.MAIN_DESKTOP_KEYS):
+            print("desktop.json: account_name and daily_restart stay as they are (main password).")
+        package["desktop"] = {**{k: v for k, v in wanted.items() if k not in config.MAIN_DESKTOP_KEYS}, **kept}
+    return package
+
+
+def collect(directory, topics):
+    """--collect: the files of TOPICS in DIRECTORY and the wallpaper
+    desktop.json names, as {name: base64}. Runs with the rights of the account
+    that chose DIRECTORY."""
+    files = {}
+
+    def add(path, name, limit):
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                raise SetupError(f"{name} is not a file.")
+            data = f.read(limit + 1)
+        if len(data) > limit:
+            raise SetupError(f"{name} is too large.")
+        files[name] = base64.b64encode(data).decode("ascii")
+        return data
+    for topic in topics:
+        path = config.package_file(directory, topic)
+        if path is None:
+            continue
+        data = add(path, os.path.basename(path), 1 << 20)
+        if topic == "desktop":
+            desktop = config.parse(os.path.basename(path), data).data
+            name = desktop.get("wallpaper") if isinstance(desktop, dict) else None
+            if isinstance(name, str) and name == os.path.basename(name) and \
+                    os.path.isfile(os.path.join(directory, name)):
+                add(os.path.join(directory, name), name, config.WALLPAPER_MAX_BYTES)
+    print(json.dumps(files))
+
+
+def collect_as_caller(directory, topics):
+    """A copy of these files in a directory of root's, read with the rights
+    of the account that started pkexec: the admin password must not open
+    files only root may read."""
+    try:
+        caller = pwd.getpwuid(int(os.environ.get("PKEXEC_UID", "")))
+    except (ValueError, KeyError):
+        raise SetupError("the account that started this is unknown") from None
+    process = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--collect", directory, *topics],
+                             stdin=subprocess.DEVNULL, capture_output=True, cwd="/", env={"LANG": "C.UTF-8"},
+                             user=caller.pw_uid, group=caller.pw_gid, extra_groups=[])
+    if process.returncode != 0:
+        lines = process.stderr.decode(errors="replace").strip().splitlines()
+        raise SetupError(lines[-1].removeprefix("Error: ") if lines else "the files cannot be read")
+    copy = tempfile.mkdtemp(prefix="goldfish-lessons-", dir="/run")
+    try:
+        for name, data in json.loads(process.stdout).items():
+            if name != os.path.basename(name) or name in ("", ".", ".."):
+                raise SetupError("the files cannot be read")
+            with open(os.path.join(copy, name), "wb") as f:
+                f.write(base64.b64decode(data))
+    except BaseException:
+        shutil.rmtree(copy, ignore_errors=True)
+        raise
+    return copy
+
+
+def lessons(args):
+    """The commands of --lessons. Returns the exit status."""
+    if args == ["--authorize"]:
+        print(json.dumps(password_state()))
+    elif args == ["-"]:
+        apply(lesson_package(read_stdin_package(CONFIG_DIR)), CONFIG_DIR)
+    elif len(args) >= 3 and args[0] == "--package":
+        lesson_topics(args[2:])
+        copy = collect_as_caller(args[1], args[2:])
+        try:
+            apply(lesson_package(config.read_package(copy, tuple(args[2:]))), copy)
+        finally:
+            shutil.rmtree(copy, ignore_errors=True)
+    elif len(args) >= 2 and args[0] == "--reset":
+        lesson_topics(args[1:])
+        kept = kept_desktop() if "desktop" in args[1:] else {}
+        apply({}, CONFIG_DIR, reset=args[1:])
+        if kept:
+            apply_desktop({"version": config.VERSION, **kept}, CONFIG_DIR)
+    else:
+        raise SetupError("this needs the main password.")
+    if args[0] != "--authorize":
+        print("Device setup applied.")
+    return 0
+
+
 # --- Migration from version 1 -----------------------------------------------------
 
 def migrate():
@@ -1002,14 +1212,25 @@ def main(args):
             print(error.text(german="--german" in args))
             return 1
         return 0
+    if args[:1] == ["--collect"] and len(args) >= 3:
+        try:
+            collect(args[1], args[2:])
+        except (config.ConfigError, SetupError, OSError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        return 0
     if os.geteuid() != 0:
         print("goldfish-apply-setup must run as root.", file=sys.stderr)
         return 2
     try:
         if args == ["--firefox-policy-only"]:
             write_firefox_policy()
+        elif args[:1] == ["--lessons"]:
+            return lessons(args[1:])
         elif args == ["--boot"]:
             migrate()
+            migrate_passwords()
+            admin_tools()
             write_firefox_policy()
             write_pointer_db()
             write_layout_db()

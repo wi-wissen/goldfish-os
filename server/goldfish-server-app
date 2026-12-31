@@ -7,8 +7,10 @@ export), and the accounts, groups, folders and storage (pages "Konten",
 "Gruppen", "Ordner", "Speicher"; the apps of the Android tablets, page
 "Tablets"; goldfish_server_ui.py). The layout of
 Device setup: a sidebar with the pages. It reads and changes the server's
-data through its root helper (goldfish-server-admin, started with pkexec:
-the admin password, asked for once per window).
+data through its root helper, started with pkexec, which asks for a password
+once per window: the admin password (goldfish-server-lessons) opens the
+devices and the page "Schüler:innen" with new passwords for them; the main
+password (goldfish-server-admin) opens everything.
 
 Teacher mode (--teacher), on a paired device while a Lehrer:in is signed in
 through Meine Dateien: the accounts with the role Schüler:in and "Passwort
@@ -21,7 +23,9 @@ the server refuses everything else.
                         [--beste-schule URI-FILE [--client-id ID]] [--window-size WxH]
     goldfish-server-app --teacher [--report FILE] [--reset USERNAME]
 
---page opens a page (geraete, konten, gruppen, ordner, tablets, speicher). --export
+--page opens a page (geraete, schueler with the admin password; konten,
+gruppen, ordner, tablets, speicher with the main password); --main opens the
+page geraete with the main password. --export
 writes the CSV export of the devices to FILE once the list is loaded, as
 the button "Als CSV exportieren" does (VM test); --report writes what the
 page shows as JSON to FILE (VM test); --details opens the details of the
@@ -69,7 +73,9 @@ from goldfish_common import german, tr  # noqa: E402
 import goldfish_server_ui as ui  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.Server"
-HELPER = "/usr/libexec/goldfish-server/goldfish-server-admin"
+HELPER = "/usr/libexec/goldfish-server/goldfish-server-admin"            # the main password
+HELPER_LESSONS = "/usr/libexec/goldfish-server/goldfish-server-lessons"  # the admin password
+LESSON_PAGES = ("geraete", "schueler")
 CSS = b"""
 .goldfish-badge { font-size: smaller; padding: 1px 7px; border-radius: 9px;
                   background: alpha(@accent_bg_color, 0.15); color: @accent_color; }
@@ -153,13 +159,25 @@ class ServerWindow(Adw.ApplicationWindow):
         self.menu_name = (options or {}).get("menu")
         self.power_option = (options or {}).get("power")
         self.power_report = False
+        needs_main = any(self.options.get(key) for key in ("import", "export_passwords", "print_passwords", "beste_uri"))
+        self.main = bool(self.options.pop("main", False)) or needs_main or page not in LESSON_PAGES
         self.authorize()
 
     # --- The root helper ---------------------------------------------------------
 
-    def authorize(self, _button=None):
+    def authorize_with(self, _button, main):
+        """Again, with the main password (MAIN) or the admin password. GNOME's
+        dialog takes the password of one account only."""
+        if self.helper is not None:
+            self.helper.stdin.close()
+            self.helper = None
+        self.main = main
+        self.authorize()
+
+    def authorize(self):
         status = Adw.StatusPage(icon_name="system-lock-screen-symbolic",
-                                title=tr("Admin password needed", "Admin-Passwort nötig"))
+                                title=tr("Main password needed", "Hauptpasswort nötig") if self.main
+                                else tr("Admin password needed", "Admin-Passwort nötig"))
         status.set_child(Adw.Spinner(width_request=32, height_request=32, halign=Gtk.Align.CENTER))
         toolbar = Adw.ToolbarView(content=status)
         toolbar.add_top_bar(Adw.HeaderBar())
@@ -168,11 +186,14 @@ class ServerWindow(Adw.ApplicationWindow):
         def done(helper):
             if helper is None:
                 status.set_title(tr("Not authorised", "Nicht berechtigt"))
-                again = Gtk.Button(label=tr("Try again", "Noch einmal versuchen"), halign=Gtk.Align.CENTER)
-                again.add_css_class("pill")
-                again.add_css_class("suggested-action")
-                again.connect("clicked", self.authorize)
-                status.set_child(again)
+                buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER)
+                for main, text in ((False, tr("With the admin password", "Mit dem Admin-Passwort")),
+                                   (True, tr("With the main password", "Mit dem Hauptpasswort"))):
+                    button = Gtk.Button(label=text)
+                    button.add_css_class("pill")
+                    button.connect("clicked", self.authorize_with, main)
+                    buttons.append(button)
+                status.set_child(buttons)
                 return GLib.SOURCE_REMOVE
             self.helper = helper
             self.build()
@@ -181,7 +202,8 @@ class ServerWindow(Adw.ApplicationWindow):
             return GLib.SOURCE_REMOVE
 
         def work():
-            command = [HELPER] if os.geteuid() == 0 else ["pkexec", HELPER]
+            program = HELPER if self.main else HELPER_LESSONS
+            command = [program] if os.geteuid() == 0 else ["pkexec", program]
             try:
                 helper = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
                 ready = json.loads(helper.stdout.readline() or "{}").get("ready")
@@ -217,11 +239,14 @@ class ServerWindow(Adw.ApplicationWindow):
         self.sidebar.add_css_class("navigation-sidebar")
         self.counts = {}
         for key, icon, title in (("geraete", "computer-symbolic", tr("Devices", "Geräte")),
+                                 ("schueler", "dialog-password-symbolic", "Schüler:innen"),
                                  ("konten", "avatar-default-symbolic", "Konten"),
                                  ("gruppen", "system-users-symbolic", "Gruppen"),
                                  ("ordner", "folder-symbolic", "Ordner"),
                                  ("tablets", "tablet-symbolic", "Tablets"),
                                  ("speicher", "drive-harddisk-symbolic", "Speicher")):
+            if key != "geraete" and (key in LESSON_PAGES) == self.main:
+                continue
             box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
             box.append(Gtk.Image(icon_name=icon))
             box.append(Gtk.Label(label=title, xalign=0, hexpand=True))
@@ -238,6 +263,14 @@ class ServerWindow(Adw.ApplicationWindow):
         sidebar_view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.sidebar,
                                                                   hscrollbar_policy=Gtk.PolicyType.NEVER))
         sidebar_view.add_top_bar(Adw.HeaderBar())
+        if not self.main:
+            everything = Gtk.Button(label=tr("Main password …", "Hauptpasswort …"),
+                                    tooltip_text=tr("Accounts, groups, folders, tablets and storage",
+                                                    "Konten, Gruppen, Ordner, Tablets und Speicher"),
+                                    margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+            everything.add_css_class("flat")
+            everything.connect("clicked", self.authorize_with, True)
+            sidebar_view.add_bottom_bar(everything)
         sidebar_page = Adw.NavigationPage(title=tr("School server", "Schulserver"), tag="sidebar",
                                           child=sidebar_view)
 
@@ -313,7 +346,7 @@ class ServerWindow(Adw.ApplicationWindow):
         self.stack.add_named(content_view, "geraete")
         self.pages = {"konten": ui.AccountsPage(self), "gruppen": ui.GroupsPage(self),
                       "ordner": ui.FoldersPage(self), "tablets": ui.TabletsPage(self),
-                      "speicher": ui.StoragePage(self)}
+                      "speicher": ui.StoragePage(self)} if self.main else {"schueler": ui.PupilsPage(self)}
         for key, widget in self.pages.items():
             self.stack.add_named(widget, key)
         content_page = Adw.NavigationPage(title=tr("School server", "Schulserver"), tag="content", child=self.stack)
@@ -335,9 +368,10 @@ class ServerWindow(Adw.ApplicationWindow):
         if key not in ("geraete",) + tuple(self.pages):
             key = "geraete"
         self.stack.set_visible_child_name(key)
-        for index in range(6):
-            row = self.sidebar.get_row_at_index(index)
-            if row is not None and row.page == key and self.sidebar.get_selected_row() is not row:
+        index = 0
+        while (row := self.sidebar.get_row_at_index(index)) is not None:
+            index += 1
+            if row.page == key and self.sidebar.get_selected_row() is not row:
                 self.sidebar.select_row(row)
         self.split.set_show_content(True)
         if key in self.pages:
@@ -737,7 +771,8 @@ def main():
     options = {"import": option("--import"), "export_passwords": option("--export-passwords"),
                "print_passwords": option("--print-passwords"), "menu": option("--menu"),
                "beste_uri": option("--beste-schule"),
-               "client_id": option("--client-id"), "window_size": option("--window-size")}
+               "client_id": option("--client-id"), "window_size": option("--window-size"),
+               "main": "--main" in args}
     if "--power" in args and args.index("--power") + 2 < len(args):
         position = args.index("--power")
         options["power"] = (args[position + 1], args[position + 2])

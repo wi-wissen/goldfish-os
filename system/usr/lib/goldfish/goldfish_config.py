@@ -117,8 +117,13 @@ LOCALE_CONF = "/etc/locale.conf"
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 # The shortest password a device takes for its administration. Too many wrong
 # entries lock nobody out (a pupil could lock out the school that way), so the
-# length has to do it.
+# length has to do it. It holds for both passwords of admin.json.
 ADMIN_PASSWORD_MIN = 12
+# What of the configuration the admin password may change (see
+# goldfish_passwords); everything else takes the main password.
+LESSON_TOPICS = ("desktop", "apps")
+# Keys of desktop.json that belong to the main password all the same.
+MAIN_DESKTOP_KEYS = ("account_name", "daily_restart")
 # The placeholder of the example classroom.json: every school makes its own key.
 EXAMPLE_SCHOOL_KEY = "generate-me"
 
@@ -448,26 +453,34 @@ def check_network(c, obj):
 
 def check_admin(c, obj):
     if "password_hash" in obj and "password" not in obj:
-        # The form a school server hands out (server/): the two hashes it
-        # holds itself, never the plain password. Not for sticks.
-        c.keys((), obj, ("version", "password_hash", "boot_hash"), ("password_hash",))
-        value = c.text((), obj, "password_hash")
-        if value is not None and not PASSWORD_HASH.match(value):
-            c.add(("password_hash",), "\"password_hash\" is not a password hash.",
-                  "\"password_hash\" ist kein Passwort-Hash.")
+        # The form a school server hands out (server/): the hashes it holds
+        # itself, never a plain password. Not for sticks.
+        c.keys((), obj, ("version", "password_hash", "root_hash", "boot_hash"), ("password_hash",))
+        for key in ("password_hash", "root_hash"):
+            value = c.text((), obj, key)
+            if value is not None and not PASSWORD_HASH.match(value):
+                c.add((key,), f"\"{key}\" is not a password hash.", f"\"{key}\" ist kein Passwort-Hash.")
         value = c.text((), obj, "boot_hash")
         if value is not None and not BOOT_HASH.match(value):
             c.add(("boot_hash",), "\"boot_hash\" is not a boot menu password hash.",
                   "\"boot_hash\" ist kein Hash eines Startmenü-Passworts.")
         return
-    c.keys((), obj, ("version", "password"), ("password",))
-    password = c.text((), obj, "password")
-    if password == EXAMPLE_ADMIN_PASSWORD:
-        c.add(("password",), "\"password\" is still the example value \"change-me\".",
-              "\"password\" ist noch der Beispielwert \"change-me\".")
-    elif password is not None and len(password) < ADMIN_PASSWORD_MIN:
-        c.add(("password",), f"\"password\" needs at least {ADMIN_PASSWORD_MIN} characters.",
-              f"\"password\" braucht mindestens {ADMIN_PASSWORD_MIN} Zeichen.")
+    # "password" is the admin password, "root_password" the main password. A
+    # stick may hold one of them only; the installer asks for the other.
+    c.keys((), obj, ("version", "password", "root_password"))
+    values = {key: c.text((), obj, key) for key in ("password", "root_password")}
+    if "password" not in obj and "root_password" not in obj:
+        c.add((), "\"password\" is missing.", "\"password\" fehlt.")
+    for key, value in values.items():
+        if value == EXAMPLE_ADMIN_PASSWORD:
+            c.add((key,), f"\"{key}\" is still the example value \"change-me\".",
+                  f"\"{key}\" ist noch der Beispielwert \"change-me\".")
+        elif value is not None and len(value) < ADMIN_PASSWORD_MIN:
+            c.add((key,), f"\"{key}\" needs at least {ADMIN_PASSWORD_MIN} characters.",
+                  f"\"{key}\" braucht mindestens {ADMIN_PASSWORD_MIN} Zeichen.")
+    if values["password"] not in (None, EXAMPLE_ADMIN_PASSWORD) and values["password"] == values["root_password"]:
+        c.add(("root_password",), "\"root_password\" is the same as \"password\".",
+              "\"root_password\" ist dasselbe wie \"password\".")
 
 
 def stored_network(network):

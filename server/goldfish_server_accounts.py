@@ -647,6 +647,11 @@ class AccountService:
                 return {"ok": True}
             if command == "reset_password":
                 account = store.account(request.get("id"))
+                if "role" in request and account["role"] != request["role"]:
+                    # The admin password resets only those of Schüler:innen.
+                    log(f"Refused: password reset for {account['username']} ({ga.ROLE_NAMES[account['role']]}) "
+                        "without the main password.")
+                    return {"error": "Dafür ist das Hauptpasswort nötig.", "main_password": True}
                 password = self.reset(account)
                 ga.audit(f"password reset by the admin for {account['username']}")
                 log(f"Password of {account['username']} reset by the admin.")
