@@ -460,6 +460,22 @@ def clean_inventory(data):
     return clean
 
 
+# What a spreadsheet takes for the beginning of a formula (also after spaces).
+FORMULA = re.compile(r"\s*'*\s*[=+\-@\t\r\uff1d\uff0b\uff0d\uff20]")
+
+
+def csv_cell(value):
+    """VALUE for a CSV file: an apostrophe before what a spreadsheet would
+    run as a formula. csv_value() takes it off again."""
+    text = str(value)
+    return "'" + text if FORMULA.match(text) else text
+
+
+def csv_value(text):
+    """The value of a cell that csv_cell() may have written."""
+    return text[1:] if text.startswith("'") and FORMULA.match(text[1:]) else text
+
+
 def csv_text(devices, separator=";"):
     """The devices as CSV (CSV_COLUMNS, CRLF line ends, as inventory.csv)."""
     import csv
@@ -468,7 +484,7 @@ def csv_text(devices, separator=";"):
     writer = csv.writer(out, delimiter=separator, lineterminator="\r\n")
     writer.writerow(CSV_COLUMNS)
     for device in devices:
-        writer.writerow([device.get(column, "") for column in CSV_COLUMNS])
+        writer.writerow([csv_cell(device.get(column, "")) for column in CSV_COLUMNS])
     return out.getvalue()
 
 

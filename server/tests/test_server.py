@@ -21,9 +21,11 @@ rest (.github/test-vm/server-test.sh).
 """
 
 import base64
+import csv
 import http.client
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -366,6 +368,14 @@ class SchoolServerTest(unittest.TestCase):
         self.assertEqual(status["last_report"], before)
         self.assertIn("anderes Zertifikat", status["last_error"])
 
+    def test_9a_csv_formulas(self):
+        """What a device reports does not become a formula of the table."""
+        rows = list(csv.reader(io.StringIO(gs.csv_text([{"name": "r12-02", "model": "=HYPERLINK(1)", "vendor": "+1",
+                                                         "cpu": "@SUM(A1)", "ram": " -2"}])), delimiter=";"))
+        row = dict(zip(*rows))
+        self.assertEqual([row[k] for k in ("name", "model", "vendor", "cpu", "ram")],
+                         ["r12-02", "'=HYPERLINK(1)", "'+1", "'@SUM(A1)", "' -2"])
+
     def test_9_csv_and_config(self):
         text = gs.csv_text([{"name": "r14-07", "room": "r14", "number": "07", "mac_wired": "aa",
                              "date": "2026-12-18"}])
@@ -504,7 +514,8 @@ class SchoolServerTest(unittest.TestCase):
                  "next_uid": 200001, "next_gid": 300101,
                  "accounts": [{"id": "a1", "username": "anna.schmidt", "role": "pupil", "uid": 200000,
                                "groups": ["g1"], "password_hash": "$y$x", "nt_hash": "00" * 16}],
-                 "groups": [{"id": "g1", "name": "7a", "share": "7a", "gid": 300100, "folder": True}]}
+                 "groups": [{"id": "g1", "name": "7a", "share": "7a", "gid": 300100, "folder": True,
+                             "kind": "class", "write": "all"}]}
         os.makedirs(gs.STATE_DIR, exist_ok=True)
         with open(os.path.join(gs.STATE_DIR, "accounts.json"), "w") as f:
             json.dump(store, f)
@@ -533,6 +544,20 @@ class SchoolServerTest(unittest.TestCase):
         os.remove(os.path.join(gs.STATE_DIR, "accounts.json"))
         os.remove(os.path.join(gs.STATE_DIR, "android.json"))
         admin, calls = self.admin_helper(new)
+        # A name in the archive that would lead elsewhere: refused before anything changes.
+        for where, key, value in (("accounts", "username", "../../etc"), ("groups", "dir", "../../../etc")):
+            broken = json.loads(json.dumps(store))
+            broken[where][0][key] = value
+            unpacked = tempfile.mkdtemp(dir=self.tmp)
+            subprocess.run(["tar", "-xzf", path, "-C", unpacked], check=True)
+            with open(os.path.join(unpacked, "accounts", "accounts.json"), "w") as f:
+                json.dump(broken, f)
+            subprocess.run(["tar", "-czf", unpacked + ".tar.gz", "-C", unpacked, "."], check=True)
+            with open(unpacked + ".tar.gz", "rb") as source, self.assertRaisesRegex(admin.Failure, "cannot be used .*1: "):
+                admin.restore(source)
+            self.assertNotIn(["systemctl", "stop", "goldfish-server.service"], calls)
+            self.assertFalse(os.path.exists(os.path.join(gs.STATE_DIR, "accounts.json")))
+            self.assertEqual(os.listdir(new), ["eigene"])
         with open(os.path.join(self.tmp, "not-a-backup"), "wb") as f:
             f.write(b"not an archive")
         with open(os.path.join(self.tmp, "not-a-backup"), "rb") as source, self.assertRaises(admin.Failure):

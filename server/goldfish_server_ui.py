@@ -23,6 +23,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 import goldfish_free_apps as free_apps  # noqa: E402
 import goldfish_server_rekey as rekey  # noqa: E402
+from goldfish_server import csv_cell  # noqa: E402
 from goldfish_common import tr  # noqa: E402
 
 ROLE_NAMES = {"pupil": "Schüler:in", "teacher": "Lehrer:in", "admin": "Admin"}
@@ -538,7 +539,7 @@ def password_csv(rows, separator=";"):
     writer = csv.writer(out, delimiter=separator, lineterminator="\r\n")
     writer.writerow(("Gruppe", "Name", "Benutzername", "Erstpasswort"))
     for row in rows:
-        writer.writerow((row["group"], row["display_name"], row["username"], row["password"]))
+        writer.writerow(map(csv_cell, (row["group"], row["display_name"], row["username"], row["password"])))
     return out.getvalue()
 
 

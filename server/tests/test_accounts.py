@@ -11,6 +11,8 @@ Needs libxcrypt and openssl (with the legacy provider for MD4). The VM test
 does the rest (.github/test-vm/server-accounts-test.sh).
 """
 
+import csv
+import io
 import json
 import os
 import shutil
@@ -375,6 +377,26 @@ class Import(Base):
         rows = self.service.admin({"command": "password_list", "group": chor["id"]})["rows"]
         self.assertEqual(len(rows), 2)
 
+    def test_export_without_formulas(self):
+        """Nothing in the export begins like a formula, and reading it back gives the same accounts."""
+        names = ["=1+1", "+49", "-Anna", "@home", "'=x", "''-y", "'t Hooft", "\uff1d1", "Anna-Lena", "'"]
+        store = ga.Store(self.dir + "/csv.json", self.dir + "/csv")
+        group = store.new_group("=cmd|' /C calc'!A0", "class")
+        with mock.patch.object(ga, "first_password", return_value="Apfel"):
+            for number, name in enumerate(names):
+                store.new_account(name, "Beispiel", "pupil", [group["id"]], external_id=f"-{number}")
+        for separator in ";,":
+            text = store.export_csv(separator)
+            for row in csv.reader(io.StringIO(text), delimiter=separator):
+                for cell in row:
+                    self.assertFalse(cell.lstrip().startswith(tuple("=+-@\uff1d")), cell)
+            rows = ga.parse_csv(text)
+            self.assertEqual(sorted(r["first_name"] for r in rows), sorted(names))
+            self.assertEqual({r["class"] for r in rows}, {group["name"]})
+            self.assertEqual({r["external_id"] for r in rows}, {f"-{n}" for n in range(len(names))})
+            preview = store.preview(rows)
+            self.assertEqual((preview["new"], preview["changed"], preview["missing"]), ([], [], []))
+
     def test_bad_csv(self):
         for text in ("vorname;nachname\nA;B\n", "vorname;nachname;rolle\nA;B;Hausmeister\n",
                      "id;vorname;nachname;rolle\n1;A;B;Admin\n1;C;D;Admin\n"):
@@ -440,6 +462,64 @@ class SambaConfig(Base):
         full = self.store.samba_config(read_only=True)["shares"]
         self.assertTrue(all(s["options"]["read only"] == "yes" and "write list" not in s["options"]
                             for s in full.values()))
+
+
+class CheckStore(Base):
+    """The accounts of a backup are checked like new input before a restore."""
+
+    def setUp(self):
+        super().setUp()
+        group = self.store.new_group("7a", "class")
+        self.pupil = self.store.new_account("Paula", "Beispiel", "pupil", [group["id"]])
+        self.store.new_account("Konrad", "Beispiel", "teacher", [group["id"]])
+
+    def test_what_the_system_writes(self):
+        self.store.set_password(self.store.new_account("Eigenes", "Passwort", "pupil"), "geheim-123")
+        with mock.patch.object(ga, "first_password", return_value="Apfel"):
+            for name in ("Chor", "chor", "AG: Schach/Go", "Über-Mittag", ".versteckt", "5a alt 2"):
+                self.store.new_group(name)
+            for first, last in (("Ærø", "Ω"), ("Anna", "Beispiel"), ("Anna", "Beispiel"), ("X" * 100, "Y" * 100), ("", "schule")):
+                account = self.store.new_account(first, last, "pupil")
+            self.store.delete_account(account)
+            self.store.delete_group(self.store.group_by_name("Chor"))
+            self.store.reset_password(self.pupil)
+        ga.check_store(json.loads(json.dumps(self.store.data)))
+        ga.check_store(ga.empty_store())
+        old = json.loads(json.dumps(self.store.data))     # before groups had a folder name of their own
+        for group in old["groups"]:
+            del group["dir"]
+        del old["deleted_groups"]
+        ga.check_store(old)
+
+    def test_refused(self):
+        self.store.delete_group(self.store.new_group("weg"))
+        good = json.dumps(self.store.data)
+        paths = ("..", "../x", "/etc", "a/b", ".", "", "a\nb", "a\0b", None, 7, ["x"])
+        wrong = [("accounts", "username", v) for v in (*paths, "schule", "root", "Anna", "a b", "%S", "7a", "konrad.beispiel", "a" * 63)]
+        wrong += [("accounts", "id", v) for v in paths]
+        wrong += [("accounts", "uid", v) for v in (0, 1000, -1, True, "200000", None, 2 ** 40)]
+        wrong += [("accounts", "role", "root"), ("accounts", "first_name", "a\nb"), ("accounts", "nt_hash", "x"),
+                  ("accounts", "password_hash", "$y$a:b"), ("accounts", "groups", "7a"), ("accounts", "deleted", "gestern")]
+        wrong += [("groups", "dir", v) for v in paths if v not in (None, "")] + [("groups", "dir", " a"), ("groups", "dir", "a.")]
+        wrong += [("groups", "share", v) for v in (*paths, "schule", "global", "homes", "a]", "paula.beispiel")]
+        wrong += [("groups", "id", v) for v in paths] + [("groups", "name", v) for v in ("", "a\nb", None, "x" * 101)]
+        wrong += [("groups", "gid", v) for v in (0, 1000, 300000, 300001, None)]
+        wrong += [("groups", "write", "everybody"), ("groups", "kind", "x"), ("groups", "folder", "yes")]
+        wrong += [("deleted_groups", "id", v) for v in paths] + [("deleted_groups", "deleted", "gestern")]
+        for where, key, value in wrong:
+            data = json.loads(good)
+            data[where][0][key] = value
+            with self.assertRaises(ga.AccountError, msg=(where, key, value)):
+                ga.check_store(data)
+        for key, value in (("next_uid", 200000), ("next_gid", 300100), ("next_uid", None), ("pattern", "../{v}"),
+                           ("school_write", "x"), ("accounts", {}), ("accounts", ["x"]), ("groups", None),
+                           ("deleted_groups", "x"), ("version", 2)):
+            with self.assertRaises(ga.AccountError, msg=(key, value)):
+                ga.check_store(dict(json.loads(good), **{key: value}))
+        data = json.loads(good)
+        data["accounts"][1]["uid"] = data["accounts"][0]["uid"]
+        self.assertRaises(ga.AccountError, ga.check_store, data)
+        ga.check_store(json.loads(good))
 
 
 if __name__ == "__main__":

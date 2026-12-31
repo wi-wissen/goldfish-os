@@ -1,7 +1,9 @@
 #!/usr/bin/python3
-"""TEST ONLY (root, needs only Python and setpriv): goldfish-classroom-link ends at once with all its connections when
-the teacher permission ends, whatever it is doing. "ssh" is a stand-in that
-runs on. Prints PASS or FAIL lines; exits 1 if a check failed."""
+"""TEST ONLY (root, needs only Python and setpriv): goldfish-classroom-link
+ends at once with all its connections when the teacher permission ends,
+whatever it is doing. "ssh" is a stand-in that runs on. Not at the same time
+as webfilter-test.py, whose guard stops such programs of its own on the whole
+machine. Prints PASS or FAIL lines; exits 1 if a check failed."""
 
 import json
 import os
@@ -67,6 +69,10 @@ def main():
             while len(running(tmp)) < 6 and time.monotonic() < end:
                 time.sleep(0.05)
             before = len(running(tmp))
+            if before != 6:     # why: what the helper said
+                os.set_blocking(process.stdout.fileno(), False)
+                print("   the helper:", process.stdout.read(4096), flush=True)
+                os.set_blocking(process.stdout.fileno(), True)
             send(cmd="wake", name="r1-01") if how == "locked" else None
             while how == "locked" and b"holding" not in process.stdout.readline():
                 pass

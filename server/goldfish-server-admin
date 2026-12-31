@@ -514,6 +514,10 @@ def restore(source):
             if not isinstance(accounts, dict) or accounts.get("version") != 1 or \
                     not isinstance(accounts.get("accounts"), list) or not isinstance(accounts.get("groups"), list):
                 raise Failure("The accounts of the backup are damaged.")
+            try:
+                ga.check_store(accounts)
+            except (ga.AccountError, TypeError) as error:
+                raise Failure(f"The accounts of the backup cannot be used ({error}).") from error
         folders = os.path.join(staging, FILES)
         with_files = "files" in (manifest.get("contents") or [])
         if with_files and (not os.path.isdir(folders) or os.path.islink(folders)):
