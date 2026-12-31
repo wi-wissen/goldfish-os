@@ -88,6 +88,7 @@ for unit in goldfish-server.service goldfish-server-client.service goldfish-cach
     goldfish-server-session.socket goldfish-server-session@.service; do
     install -D -m 0644 "$src/system/$unit" "/usr/lib/systemd/system/$unit"
 done
+install -D -m 0644 "$src/system/goldfish-server.tmpfiles" /usr/lib/tmpfiles.d/goldfish-server.conf
 systemctl enable goldfish-server.service goldfish-server-client.service goldfish-cache-client.service \
     goldfish-server-session.socket
 # Pairing and the report at every update check: before the check after boot

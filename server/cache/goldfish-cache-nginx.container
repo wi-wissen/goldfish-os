@@ -26,6 +26,12 @@ Volume=/var/cache/goldfish-server/apps:/var/cache/nginx/apps:Z
 Volume=/var/cache/goldfish-server/extra-data:/var/cache/nginx/extra-data:ro,z
 # The tablets' apps, written by goldfish-server too.
 Volume=/var/cache/goldfish-server/android:/var/cache/nginx/android:ro,z
+# The root file system is read-only, /tmp in memory. The capabilities: giving
+# the workers their account and their folders, and ending them.
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+AddCapability=CAP_CHOWN CAP_DAC_OVERRIDE CAP_KILL CAP_SETGID CAP_SETUID
 
 [Service]
 # PartOf= passes a restart of goldfish-server.service on to this unit,

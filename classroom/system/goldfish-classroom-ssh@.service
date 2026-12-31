@@ -9,3 +9,18 @@ After=sshd-keygen.target
 ExecStart=-/usr/sbin/sshd -i -f /usr/share/goldfish-classroom/sshd_config
 StandardInput=socket
 StandardError=journal
+# The first program a connection from the network reaches. sshd and the
+# session only read, and pass bytes to sockets below /run. No
+# NoNewPrivileges and nothing that needs it: SELinux could not give sshd's
+# session its own domain then.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+CapabilityBoundingSet=CAP_AUDIT_CONTROL CAP_AUDIT_WRITE CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL
+CapabilityBoundingSet=CAP_SETGID CAP_SETUID CAP_SYS_ADMIN CAP_SYS_CHROOT CAP_SYS_RESOURCE

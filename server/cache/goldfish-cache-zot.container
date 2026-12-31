@@ -17,6 +17,7 @@ Pull=missing
 Network=host
 Volume=/var/lib/goldfish-server/cache/zot.json:/etc/zot/config.json:ro,Z
 Volume=/var/cache/goldfish-server/image:/var/lib/registry:Z
+ReadOnly=true
 NoNewPrivileges=true
 DropCapability=all
 

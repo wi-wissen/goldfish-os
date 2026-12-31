@@ -1,0 +1,4 @@
+# Folders that goldfish-server.service may write to (ReadWritePaths) and that
+# must be there before it starts. Podman makes the second one itself later.
+d /var/srv 0755 root root -
+d /var/lib/containers 0755 root root -

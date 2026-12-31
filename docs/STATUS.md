@@ -40,6 +40,11 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   printers that nobody released are kept out of Avahi and so out of print dialogs. Proven
   with two containers (`.github/test-printers/container-test.sh`), without IPv6; the VM
   test (check 27, SELinux) has not run yet, and no real printer was searched for.
+- Restricted services (`docs/SPEC.md`, 31 December 2026): proven in a container with
+  Samba, zot and nginx (`.github/test-services/container-test.sh`, run it after every
+  change to these units); with SELinux and a TPM not yet (VM tests
+  `server-accounts-only.sh`, `server-cache-test.sh`, `server-s5-only.sh`,
+  `secrets-test.sh`, `classroom-test.sh`).
 - Also after v3.0 (31 December 2026): signed images that the devices require, no unnoticed
   way back to an older version, caches that need the admin's approval, Samba, nginx and
   zot renewed by every image build, and a weekly build for *Test*. Checked by logic tests

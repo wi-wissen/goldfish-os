@@ -21,6 +21,11 @@ Volume=/var/lib/goldfish-server/samba:/etc/samba-container:ro,z
 Volume=/var/srv/goldfish:/data:z
 Environment=SAMBACC_CONFIG=/etc/samba-container/config.json
 Environment=SAMBA_CONTAINER_ID=goldfish
+# Only what smbd needs: its port, becoming the person signed in, the owners
+# and access lists of the folders, and ending connections.
+NoNewPrivileges=true
+DropCapability=all
+AddCapability=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_KILL CAP_NET_BIND_SERVICE CAP_SETGID CAP_SETUID
 
 [Service]
 Restart=on-failure

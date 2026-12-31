@@ -55,7 +55,7 @@ RULES = [
     (r"\.github/test-vm/stick.*", ["stick"]),
     (r"\.github/test-vm/(login|pam-).*", ["login", "reset"]),
     (r"\.github/test-vm/reset.*", ["reset"]),
-    (r"\.github/test-(reset|printers)/.*", []),   # run by hand, in containers
+    (r"\.github/test-(reset|printers|services)/.*", []),   # run by hand, in containers
     (r"\.github/test-vm/layout.*", ["layout"]),
     (r"\.github/test-vm/(office|make-office|make-test-docx|marmota).*", ["office"]),
     (r"\.github/test-vm/run-test\.sh", ["classroom", "netdrives", "stick", "login", "reset", "layout", "office"]),

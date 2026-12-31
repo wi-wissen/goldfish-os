@@ -70,8 +70,12 @@ def main():
 
     def inside(*command):
         return samba.run(["podman", "exec", gsa.CONTAINER, *command])
-    # As server/system/goldfish-samba.container.
+    # As server/system/goldfish-samba.container, with its capabilities.
+    with open(os.path.join(REPO, "server/system/goldfish-samba.container"), encoding="utf-8") as f:
+        capabilities = next(line for line in f if line.startswith("AddCapability=")).split("=", 1)[1].split()
     subprocess.run([ENGINE, "run", "-d", "--name", gsa.CONTAINER, "--network", "none",
+                    "--security-opt", "no-new-privileges", "--cap-drop", "all",
+                    *[f"--cap-add={name}" for name in capabilities],
                     "-v", f"{ga.SAMBA_DIR}:/etc/samba-container:ro", "-v", f"{store.data_dir}:/data",
                     "-e", "SAMBACC_CONFIG=/etc/samba-container/config.json", "-e", "SAMBA_CONTAINER_ID=goldfish", image],
                    check=True, stdout=subprocess.DEVNULL)
