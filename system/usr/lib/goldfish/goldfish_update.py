@@ -68,6 +68,20 @@ def version_key(version):
     return tuple(int(part) for part in version.split("."))
 
 
+def older(version, than):
+    """Whether an image of VERSION may not follow one of THAN on the same
+    channel: it is older, or it does not say what it is although THAN does.
+    A suffix ("2026.12.20.1-next", the VM test's) is newer than the plain
+    version. Nothing is older than a local build ("dev") or an unknown one."""
+    keys = []
+    for text in (version, than):
+        match = re.fullmatch(r"(\d{4}\.\d{1,2}\.\d{1,2}\.\d+)(-\S+)?", text or "")
+        keys.append((version_key(match.group(1)), match.group(2) or "") if match else None)
+    if keys[1] is None:
+        return False
+    return keys[0] is None or keys[0] < keys[1]
+
+
 def check_policy(policy):
     """The school's channels as the school server keeps them:
     {"updates": CHANNEL, "rooms": {ROOM: CHANNEL, ...}}. Returns a list of

@@ -878,7 +878,12 @@ Where the channel is set:
 
 `goldfish-update` follows the channel's tag: when the tag changes, with `bootc switch`
 (also to an older version, for example from *Test* back to *Stabil*), otherwise with
-`bootc upgrade`, which on a version tag finds nothing new. A cache serves every channel
+`bootc upgrade`, which on a version tag finds nothing new. While the channel stays the same,
+it refuses an image with an older version than the device has had from it, so neither the
+registry nor a cache can take a device back unnoticed; moving a tag back to an older version
+therefore reaches only devices that have not had the newer one. The admin can always choose
+an older version: *Device setup* says that it lacks the security updates since then, and
+Device Info warns once the running version is more than 60 days old. A cache serves every channel
 its devices follow: zot asks the registry for the tag at each request and keeps a tag
 that devices pulled in the last 30 days.
 

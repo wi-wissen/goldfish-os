@@ -485,6 +485,7 @@ class SetupWindow(Adw.ApplicationWindow):
         # Combo rows that list versions (filled when the registry answered).
         self.version_combos = []
         self.versions = None
+        self.versions_error = ""
 
     def page_list(self):
         return (
@@ -806,6 +807,7 @@ class SetupWindow(Adw.ApplicationWindow):
         with VALUE selected; it is filled again when the versions arrive."""
         self.version_combos.append((row, first, value))
         self.fill_version_combo(row, first, value)
+        row.connect("notify::selected", lambda r, _p: self.show_version_hint(r))
         if self.versions is None:
             self.versions = []
             self.load_versions()
@@ -819,6 +821,19 @@ class SetupWindow(Adw.ApplicationWindow):
         row.channels = list(first) + versions
         if value in row.channels:
             row.set_selected(row.channels.index(value))
+        self.show_version_hint(row)
+
+    def show_version_hint(self, row):
+        """Says so while an older fixed version is chosen: that is allowed,
+        but not without knowing it."""
+        selected = row.get_selected()
+        chosen = row.channels[selected] if selected < len(row.channels) else None
+        newest = self.versions[0] if self.versions else ""
+        if chosen and update.kind(chosen) == "fixed" and newest and update.older(chosen, newest):
+            row.set_subtitle(tr("Older version: it lacks the security updates since then",
+                                "Ältere Version: Ihr fehlen die Sicherheitsaktualisierungen seitdem"))
+        else:
+            row.set_subtitle(self.versions_error)
 
     def load_versions(self):
         def work():
@@ -831,10 +846,10 @@ class SetupWindow(Adw.ApplicationWindow):
 
         def done(found, error):
             self.versions = found
+            self.versions_error = error or ""
             for row, first, _value in self.version_combos:
                 current = row.channels[row.get_selected()] if row.get_selected() < len(row.channels) else None
                 self.fill_version_combo(row, first, current)
-                row.set_subtitle(error or "")
             return GLib.SOURCE_REMOVE
         threading.Thread(target=work, daemon=True).start()
 

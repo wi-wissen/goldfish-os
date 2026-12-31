@@ -34,7 +34,7 @@ import sys
 import threading
 
 sys.path.insert(0, "/usr/lib/goldfish")
-from goldfish_common import (ICON_NAME, check_now, device_info, format_time, german,  # noqa: E402
+from goldfish_common import (ICON_NAME, OLD_SYSTEM_DAYS, check_now, device_info, format_time, german,  # noqa: E402
                              problem_details, tr)
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.DeviceInfo"
@@ -79,6 +79,13 @@ def rows(info):
         (tr("Last update check", "Letzte Update-Prüfung"), last_check),
         (tr("Update waiting for restart", "Update wartet auf Neustart"), staged),
     ]
+    # First, as it is the one line that asks for something.
+    if info["age_days"] is not None and info["age_days"] > OLD_SYSTEM_DAYS:
+        result.insert(0, (tr("System out of date", "System veraltet"), tr(
+            "This version is {} days old and lacks the security updates since then. "
+            "Check for updates now, or tell the administration.",
+            "Diese Version ist {} Tage alt, ihr fehlen die Sicherheitsaktualisierungen seitdem. "
+            "Bitte jetzt nach Updates suchen oder der Administration Bescheid geben.").format(info["age_days"])))
     # Why goldfish-apps could not install apps of the list (the same text as
     # its notification); the row is there only while apps are missing.
     if info["missing_apps"]:

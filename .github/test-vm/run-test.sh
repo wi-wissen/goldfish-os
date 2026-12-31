@@ -663,6 +663,9 @@ log "building the newer image ${next_version}"
 sudo podman build --file "$here/Containerfile.next" \
     --build-arg BASE="$installed_image" --build-arg NEXT_VERSION="$next_version" \
     --tag "${registry_host}/${repo}:next" "$here"
+sudo podman build --file "$here/Containerfile.next" \
+    --build-arg BASE="$installed_image" --build-arg NEXT_VERSION=2020.1.1.1 \
+    --tag "${registry_host}/${repo}:older" "$here"
 
 fi # section system
 if section timers; then
@@ -2477,6 +2480,16 @@ vm_root "install -o guest -g guest -m 0644 /dev/null /var/lib/goldfish-test-of-g
     touch /var/lib/bluetooth/00:11:22:33:44:55/settings /var/lib/bluetooth/00:11:22:33:44:55/66:77:88:99:AA:BB/info"
 [ "$(vm_ssh nmcli radio wifi)" = disabled ] || fail "Wi-Fi could not be switched off for the test"
 
+log "check 3d: an older version under the same tag is refused"
+sudo podman push --tls-verify=false "${registry_host}/${repo}:older" "docker://${registry_host}/${repo}:latest"
+signing_sign "${registry_host}/${repo}:latest" "${registry_guest}/${repo}"
+! vm_ssh systemctl start goldfish-update.service || fail "goldfish-update went back to an older version"
+vm_root "journalctl -b -u goldfish-update.service --no-pager -o cat -n 20; cat /var/lib/goldfish/update-state.json; goldfish-device-info --json" > "$artifacts/older-version.txt"
+grep -q "offers version 2020.1.1.1, which is older than ${version}" "$artifacts/older-version.txt" || fail "the older version was refused for another reason (older-version.txt)"
+[ "$(vm_ssh "jq -r '[.result, .update_staged] | @tsv' /var/lib/goldfish/update-state.json")" = "$(printf 'failed\tfalse')" ] ||
+    fail "the refused older version is staged or not reported (older-version.txt)"
+pass "check 3d: goldfish-update refuses the signed older version 2020.1.1.1 under the tag the device follows (older-version.txt)"
+
 log "check 3b: a newer image appears in the registry"
 sudo podman push --tls-verify=false "${registry_host}/${repo}:next" "docker://${registry_host}/${repo}:latest"
 
@@ -2544,8 +2557,15 @@ vm_root "bootc status"
 vm_root "journalctl -b -u goldfish-update.service --no-pager" | tee "$artifacts/goldfish-update.log"
 grep -q "Notified guest" "$artifacts/goldfish-update.log" || fail "guest was not notified"
 pass "check 3: goldfish-update staged ${next_version} with bootc upgrade and notified guest (update-notification.png); Update now as admin works; no restart"
-# A second check finds the same staged version and does not notify again.
-vm_ssh systemctl start goldfish-update.service || fail "the second run of goldfish-update.service failed"
+# goldfish-update drops a staged version it must not keep with this command;
+# the next run stages the newer version again.
+vm_root "ostree admin undeploy 0" || fail "ostree admin undeploy does not drop a staged deployment"
+[ "$(json_value .status.staged "$(vm_root "bootc status --format json")")" = null ] || fail "the staged deployment is still there after ostree admin undeploy"
+vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service failed after the staged version was dropped"
+[ "$(json_value .status.staged.image.version "$(vm_root "bootc status --format json")")" = "$next_version" ] ||
+    fail "${next_version} is not staged again"
+# Another check finds the same staged version and does not notify again.
+vm_ssh systemctl start goldfish-update.service || fail "another run of goldfish-update.service failed"
 vm_root "journalctl -b -u goldfish-update.service --no-pager" > "$artifacts/goldfish-update.log"
 [ "$(grep -c "Notified guest" "$artifacts/goldfish-update.log")" = 1 ] || fail "guest was notified twice about ${next_version}"
 grep -q "already been told about ${next_version}" "$artifacts/goldfish-update.log" || fail "the second run did not recognise the notified version"
