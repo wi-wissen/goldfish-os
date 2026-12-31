@@ -616,13 +616,19 @@ Everything a school changes is in `config/`; the rest stays generic.
    `LANGUAGES`, `KEYMAP`, `TIMEZONE`, the update settings, the pointer speeds and the
    wallpaper as needed.
    Each key is explained in the file.
-3. Change apps, desktop, Firefox and home template in `config/` (details in
+3. Make your own keys for the image signature with `build/image-signing.py new DIRECTORY`
+   (outside the repository, needs `skopeo`). Copy `main.pub` and `spare.pub` to
+   `config/signing/`. On GitHub, create the environment `signing` for the branch `main`
+   and the tags `v*`, with the secrets `IMAGE_SIGNING_KEY` (content of `main.private`) and
+   `IMAGE_SIGNING_PASSPHRASE` (content of `main.passphrase`). Keep the spare key and a copy
+   of the first one offline. The image build stops without the keys.
+4. Change apps, desktop, Firefox and home template in `config/` (details in
    [Changing config/](#changing-config)).
-4. Push to `main`. The workflow *Build image* builds the image, tests it in a VM and
+5. Push to `main`. The workflow *Build image* builds the image, tests it in a VM and
    only then moves `:testing` (see [Update channels](#update-channels)). After the first build, make the package public (package
    settings on GitHub, "Change visibility"), so that devices can download it without
    logging in.
-5. Make installer sticks with a release: in the Actions tab run the workflow *Build
+6. Make installer sticks with a release: in the Actions tab run the workflow *Build
    installer stick* on `main` with a release tag. It builds both sticks, tests them in
    VMs and only then publishes a GitHub release with the files and `SHA256SUMS`.
    - Pre-release: a tag with `-alpha`, `-beta` or `-rc`, for example `v3.1-beta1`
@@ -801,8 +807,8 @@ An image gets its version tag and becomes `:testing` only after it passed the VM
 1. The image is built and pushed as `:build-<version>`.
 2. The VM test ([`test-vm`](.github/workflows/test-vm.yml)) installs that build in a
    virtual machine and checks it.
-3. If the test passed, the same digest gets the tags `:<version>` and `:testing` (job
-   *Release as testing*).
+3. If the test passed, the image is signed, and the same digest gets the tags `:<version>`
+   and `:testing` (job *Sign and release as testing*).
 
 If the test fails, the build keeps only `:build-<version>`, and `:testing` stays on the
 previous version. So a version tag always names a tested image. Builds from before
@@ -815,6 +821,21 @@ its own build), or if an old run is started again. Commits that build no image (
 stick) do not
 stop the release; [`.github/main-unchanged.sh`](.github/main-unchanged.sh) decides this
 and reads that list from the workflow file.
+
+### Signature
+
+[`.github/sign-image.sh`](.github/sign-image.sh) signs the digest of a tested image with
+the project's key and then asks for it the way a device does. The signature lies next to
+the image in the registry (tag `sha256-<digest>.sig`), belongs to the digest and therefore
+holds for every tag, and also comes through the caches of a school. The public keys are in
+`config/signing/`: `main.pub` for the key in use and `spare.pub` for the one kept offline.
+The build puts them into `/usr/share/goldfish/signing/`.
+
+To ask whether an image has a valid signature, without downloading it:
+
+```
+.github/sign-image.sh --verify ghcr.io/wi-wissen/goldfish-os:testing
+```
 
 ### Update channels
 
@@ -1911,7 +1932,7 @@ Design notes:
 | --- | --- |
 | `Containerfile` | Starts from `quay.io/fedora/fedora-silverblue:45`, runs the build steps, then `bootc container lint --fatal-warnings` |
 | `build/` | Build steps, run in order by `build/build.sh` |
-| `config/` | Everything a school changes: `school.env`, `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, `flatpakrefs/`, `lid-switch.conf`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps, the two layouts), `home-template/`, `downloads-note/`, `printer-discovery.conf` |
+| `config/` | Everything a school changes: `school.env`, `signing/` (public keys of the image signature), `packages.list`, `flatpaks.list`, `flatpak-overrides/`, `mimeapps.list`, `firefox/`, `flatpakrefs/`, `lid-switch.conf`, wallpaper, `dconf/` (desktop defaults, locks, taskbar and start menu apps, the two layouts), `home-template/`, `downloads-note/`, `printer-discovery.conf` |
 | `system/` | Systemd units, scripts and tools shipped in the image |
 | `netdrives/` | Optional part *My files* (network drives), installed by `build/85-netdrives.sh` |
 | `branding/` | Logo files |
@@ -1953,7 +1974,7 @@ With Podman in the repository directory:
 podman build -t localhost/goldfish-os:dev .
 ```
 
-A local build carries the version `dev`.
+The build needs the public keys in `config/signing/`. A local build carries the version `dev`.
 
 ## Licence and credits
 

@@ -15,6 +15,11 @@
 #   2. test:       runs the VM test (test-vm.yml) on :build-<version>.
 #   3. release:    gives that digest the tags :<version> and :testing, the
 #                  tag of the update channel "Test" (.github/promote-image.sh).
+# The tested image is signed with the project's key before it gets these tags
+# (.github/sign-image.sh). The key is a secret of the GitHub environment
+# "signing", which only main and release tags may use; the public keys are in
+# config/signing/. The job "signing" checks both first, so that a missing
+# key does not show only after the build and the test.
 # If the test fails, the build keeps only its tag :build-<version>: it gets
 # no version tag and never becomes :testing. A version tag therefore always
 # names a tested image; the version list of Device setup offers a version
@@ -58,8 +63,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  signing:
+    name: Check the signing key
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: signing
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Public and private key of the image signature
+        env:
+          SIGNING_KEY: ${{ secrets.IMAGE_SIGNING_KEY }}
+          SIGNING_PASSPHRASE: ${{ secrets.IMAGE_SIGNING_PASSPHRASE }}
+        run: .github/sign-image.sh --check-key
+
   build_push:
     name: Build and push image
+    # On another branch there is no key and nothing is published: the build
+    # runs without the job "signing".
+    needs: signing
+    if: ${{ !cancelled() && (needs.signing.result == 'success' || needs.signing.result == 'skipped') }}
     runs-on: ubuntu-26.04
 
     permissions:
@@ -81,6 +112,10 @@ jobs:
       - name: Maximize build space
         # Commit on master from 2025-10-10 (merge of the v10 changes); there is no v10 tag.
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Public keys of the image signature
+        # The build stops without them too (build/90-signing.sh), but late.
+        run: python3 build/image-signing.py check
 
       - name: Read image name from config/school.env
         run: |
@@ -219,7 +254,7 @@ jobs:
   test:
     name: Test in VM
     needs: build_push
-    if: needs.build_push.outputs.pushed == 'true'
+    if: ${{ !cancelled() && needs.build_push.outputs.pushed == 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/test-vm.yml
@@ -227,12 +262,13 @@ jobs:
       image: ${{ needs.build_push.outputs.image }}
 
   release:
-    name: Release as testing
+    name: Sign and release as testing
     # Runs only on main, and only if the image was pushed and the VM test
     # passed. A run on any other branch never moves :testing.
     needs: [build_push, test]
     if: github.ref == 'refs/heads/main' && needs.build_push.outputs.pushed == 'true'
     runs-on: ubuntu-26.04
+    environment: signing
 
     permissions:
       contents: read
@@ -255,9 +291,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tag the tested image as :<version> and :testing
+      - name: Sign the tested image and tag it as :<version> and :testing
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.IMAGE_SIGNING_KEY }}
+          SIGNING_PASSPHRASE: ${{ secrets.IMAGE_SIGNING_PASSPHRASE }}
         run: |
           set -euo pipefail
 
@@ -267,6 +305,12 @@ jobs:
             echo "::warning::Not released: main has image changes that ${GITHUB_SHA} does not have. ${IMAGE_BUILD} stays in the registry without a version tag, :testing is unchanged."
             exit 0
           fi
+
+          # Signed before the tags move, so that no device meets the new
+          # image without its signature.
+          digest=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE_BUILD}")
+          .github/sign-image.sh "${IMAGE_BUILD%:*}@${digest}"
+          unset SIGNING_KEY SIGNING_PASSPHRASE
 
           # Same registry and repository: only the manifest is copied, the
           # digest stays the same.

@@ -45,6 +45,13 @@ bash /ctx/build/remove-wallpapers.sh
 # The wallpaper selection, in every image (build/50-desktop.sh).
 python3 /ctx/build/install-wallpapers.py /ctx/config /usr/share/backgrounds/goldfish
 install -m 0644 /ctx/config/WALLPAPER-CREDITS.md /usr/share/backgrounds/goldfish/CREDITS.md
+# The keys and rules of the image signature. A checkout without the public
+# keys can still be tested; the image build stops without them.
+if [ -f /ctx/config/signing/main.pub ]; then
+    bash /ctx/build/90-signing.sh
+else
+    echo "WARNING: config/signing/ has no keys; the overlay keeps the signature settings of the published image" >&2
+fi
 bash /ctx/build/85-netdrives.sh
 bash /ctx/build/86-classroom.sh
 bash /ctx/build/87-server.sh

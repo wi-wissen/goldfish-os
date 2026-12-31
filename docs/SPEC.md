@@ -481,6 +481,7 @@ A new image exists only when the maintainer builds one; devices fetch it after t
 - The image is built on every push to `main` and on a manual run of the workflow. There is no scheduled build.
 - Each build gets the version `YYYY.MM.DD.N` and is pushed as `:build-<version>`; once it passed the VM test the same digest gets its version tag and becomes `ghcr.io/wi-wissen/goldfish-os:testing`, so a version tag always names a tested image. *Changed on 20 December 2026, maintainer's decision (update channels, below):* before, it became `:latest`.
 - Version, build date and Git commit are written to `/usr/lib/os-release` and to the image labels.
+- *Added on 31 Dec 2026, maintainer's decision:* **every released image is signed.** Once a build passed the VM test, the release workflow signs its digest with the project's key and only then gives it the version tag and `:testing`; the signature belongs to the digest, so it holds for `:stable` and `:latest` as well. The signature is a sigstore attachment next to the image, made with skopeo, because the devices do not read the format that cosign 3 writes by default. The private key is a secret of the GitHub environment `signing`, open only to `main` and release tags. Two public keys are part of the image (`config/signing/`): the one in use and a spare whose private part is kept offline, so that the key can be replaced without installing devices again. The build stops with a clear message while a public key is missing or the private one does not belong to it.
 
 ### On the device
 
