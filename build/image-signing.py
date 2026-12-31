@@ -101,14 +101,15 @@ def image_repository(config):
     return match.group(1).lower()
 
 
-def pinned_repositories(lock):
-    """The images of the school server's containers, without tag and digest."""
+def container_repositories(path):
+    """The images of the school server's containers (server/containers.list),
+    without their version."""
     try:
-        with open(lock, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             lines = [line.strip() for line in f]
     except FileNotFoundError:
         return []
-    return [re.sub(r"(:[^:/@]+)?(@.*)?$", "", line.split("=", 1)[1])
+    return [line.split("=", 1)[1].rsplit(":", 1)[0]
             for line in lines if line and not line.startswith("#")]
 
 
@@ -139,7 +140,7 @@ def install(config, root, installer=False):
             write(root + target, f.read())
         installed.append(target)
     write(root + REGISTRIES_D, REGISTRIES_D_TEXT)
-    pinned = [] if installer else pinned_repositories(os.path.join(config, "../server/containers.lock"))
+    pinned = [] if installer else container_repositories(os.path.join(config, "../server/containers.list"))
     write(root + POLICY, json.dumps(policy(image_repository(config), installed, pinned), indent=2) + "\n")
 
 

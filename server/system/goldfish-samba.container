@@ -4,7 +4,7 @@
 # the folders in /var/srv/goldfish as /data. goldfish-server starts it when
 # the school server runs (the image is pulled then, never before) and has
 # no [Install] section. server/install.sh puts in the image pinned by
-# digest in server/containers.lock (samba).
+# digest in the image's containers.lock (samba).
 [Unit]
 Description=Samba of the Goldfish OS school server
 After=network-online.target
@@ -27,3 +27,5 @@ Restart=on-failure
 RestartSec=10
 # The first start pulls the image (about 560 MB).
 TimeoutStartSec=30min
+# The version before a system update leaves the disk.
+ExecStartPost=-/usr/libexec/goldfish-server/goldfish-old-containers

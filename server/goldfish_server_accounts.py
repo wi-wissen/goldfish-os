@@ -43,7 +43,7 @@ app's root helper (goldfish-server-admin, through polkit with the admin
 password) forwards them; see AccountService.admin() for the commands.
 
 Samba: the container goldfish-samba (quadlet unit goldfish-samba.service,
-image pinned in server/containers.lock) reads the sambacc configuration
+image pinned in the image's containers.lock) reads the sambacc configuration
 that this service writes (/var/lib/goldfish-server/samba/config.json, root
 only) and the folders (/var/srv/goldfish as /data). After a change the
 service runs "samba-container update-config" in the container (users,

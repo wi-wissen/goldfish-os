@@ -164,7 +164,8 @@ jobs:
           jq '.http.address = "0.0.0.0" | .extensions.sync.registries[0] += {urls: ["http://localhost:5002"], tlsVerify: false}
             | .extensions.sync.registries[0].content = [{prefix: "goldfish/signing"}]' server/cache/zot.json > "$RUNNER_TEMP/zot.json"
           sudo podman run --detach --name signing-cache --network host \
-            --volume "$RUNNER_TEMP/zot.json:/etc/zot/config.json:ro" "$(sed -n 's/^zot=//p' server/containers.lock | sed 's/:[^:@]*@/@/')"
+            --volume "$RUNNER_TEMP/zot.json:/etc/zot/config.json:ro" \
+            "$(sudo podman run --rm localhost/goldfish-os-overlay:test sed -n 's/^zot=//p' /usr/share/goldfish-server/containers.lock | sed 's/:[^:@]*@/@/')"
           for _ in $(seq 30); do curl -sf http://localhost:47112/v2/ > /dev/null && break; sleep 1; done
           .github/test-vm/test-signing.sh localhost:5002 goldfish/signing localhost:47112 | tee "$RUNNER_TEMP/vm/artifacts/signing.txt"
           sudo podman rm -f signing-cache

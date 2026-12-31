@@ -306,8 +306,11 @@ for vm in cachea cacheb; do
     vm_ssh "$vm" "ss -ltn | grep -q ':47111 '" || fail "nothing listens on 47111 on ${name[$vm]} (1-cache-$vm.txt)"
     vm_ssh "$vm" "ss -ltn | grep -q '127.0.0.1:47112 '" || fail "zot does not listen on 127.0.0.1:47112 on ${name[$vm]} (1-cache-$vm.txt)"
     for container in zot nginx; do
-        pinned=$(sed -n "s/^$container=//p" "$repo/server/containers.lock")
+        pinned=$(vm_ssh "$vm" "sed -n 's/^$container=//p' /usr/share/goldfish-server/containers.lock")
+        [[ "$pinned" == *@sha256:* ]] || fail "the image names no version of $container (containers.lock)"
         running=$(vm_root "$vm" "podman inspect --format '{{.ImageName}}' goldfish-cache-$container")
+        [ "$(vm_root "$vm" "podman images --format '{{.Repository}}' | grep -c /$container\$")" = 1 ] ||
+            fail "${name[$vm]} has more than one version of $container (1-cache-$vm.txt)"
         # Podman names an image pulled by tag and digest by its digest only.
         [ "${running#*@}" = "${pinned#*@}" ] && [ "${running%@*}" = "${pinned%%:*}" ] ||
             fail "${name[$vm]} runs ${running} as $container, containers.lock pins ${pinned}"

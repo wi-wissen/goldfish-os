@@ -21,9 +21,10 @@ libexec=/usr/libexec/goldfish-server
 # and its tools (announcing and finding the server), nss-mdns (.local
 # names), GTK 4 and libadwaita, polkit.
 # The cache role also needs Podman (its containers), ca-certificates
-# (update-ca-trust on the devices) and flatpak.
+# (update-ca-trust on the devices) and flatpak. skopeo asks the registries
+# for the containers' versions in this build.
 rpm -q python3 openssl libxcrypt avahi avahi-tools nss-mdns python3-gobject gtk4 libadwaita polkit iproute \
-    podman ca-certificates flatpak
+    podman ca-certificates flatpak skopeo
 # Accounts and folders (stage S4): Samba runs in a container (quadlet), the
 # NT hash for it comes from OpenSSL's legacy provider (MD4), util-linux's
 # nsenter switches the container's /data to read-only.
@@ -35,7 +36,7 @@ printf '%s' password | iconv -t UTF-16LE | openssl dgst -md4 -provider legacy -p
 
 install -d -m 0755 "$libexec"
 for program in goldfish-server goldfish-server-client goldfish-server-admin goldfish-server-app goldfish-cache-client \
-    goldfish-server-session; do
+    goldfish-server-session goldfish-old-containers; do
     install -m 0755 "$src/$program" "$libexec/$program"
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$libexec/$program"
 done
@@ -103,12 +104,19 @@ for unit in goldfish-update-check.service goldfish-update.service; do
     install -D -m 0644 "$src/system/40-goldfish-cache.conf" \
         "/usr/lib/systemd/system/${unit}.d/40-goldfish-cache.conf"
 done
-# The cache role's containers: quadlet units with the images pinned in
+# The containers in the newest version of their series (containers.list),
+# with digest: containers.lock in the image names them.
+lock=/usr/share/goldfish-server/containers.lock
+python3 "$src/newest-containers.py" > /tmp/goldfish-containers.lock
+install -D -m 0644 /tmp/goldfish-containers.lock "$lock"
+rm /tmp/goldfish-containers.lock
+cat "$lock"
+# The cache role's containers: quadlet units with the images of
 # containers.lock (never enabled; goldfish-server starts them when the role
 # is switched on, which pulls their images), and their configuration.
 lock_value() {
     local value
-    value=$(sed -n "s/^$1=//p" "$src/containers.lock")
+    value=$(sed -n "s/^$1=//p" "$lock")
     [[ "$value" =~ ^[a-z0-9./-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$ ]] || {
         echo "containers.lock: no pinned image for $1" >&2
         exit 1
@@ -125,7 +133,6 @@ sed "s|@IMAGE@|$(lock_value samba)|" "$src/system/goldfish-samba.container" \
     > /usr/share/containers/systemd/goldfish-samba.container
 install -D -m 0644 "$src/cache/nginx.conf" /usr/share/goldfish-server/cache/nginx.conf
 install -D -m 0644 "$src/cache/zot.json" /usr/share/goldfish-server/cache/zot.json
-install -m 0644 "$src/containers.lock" /usr/share/goldfish-server/containers.lock
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))' /usr/share/goldfish-server/cache/zot.json
 # The quadlet generator must accept both units.
 QUADLET_UNIT_DIRS=/usr/share/containers/systemd /usr/libexec/podman/quadlet -dryrun > /dev/null

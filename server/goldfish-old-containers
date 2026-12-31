@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+"""Removes the container images of the school server that this version of the
+system no longer uses.
+
+A system update may name newer versions of Samba, zot and nginx
+(containers.lock). Their units pull them at the start; the versions before
+would stay on the disk for ever (Samba alone is 560 MB). Called after each
+start of one of the units. Images of other repositories are left alone.
+"""
+
+import json
+import subprocess
+import sys
+
+LOCK = "/usr/share/goldfish-server/containers.lock"
+
+
+def split(reference):
+    """IMAGE[:TAG]@DIGEST as (IMAGE, DIGEST)."""
+    name, _, digest = reference.partition("@")
+    head, _, last = name.rpartition("/")
+    return f"{head}/{last.split(':', 1)[0]}", digest
+
+
+def old_images(images, lock):
+    """The IDs of IMAGES (podman images --format json) that belong to a
+    repository of LOCK (its text) but are not the version it names."""
+    wanted = dict(split(line.split("=", 1)[1].strip()) for line in lock.splitlines()
+                  if "=" in line and not line.startswith("#"))
+    old = []
+    for image in images:
+        digests = [split(reference) for reference in image.get("RepoDigests") or []]
+        ours = [digest for name, digest in digests if name in wanted]
+        if ours and not any(wanted.get(name) == digest for name, digest in digests):
+            old.append(image["Id"])
+    return old
+
+
+def main():
+    with open(LOCK, encoding="utf-8") as f:
+        lock = f.read()
+    images = json.loads(subprocess.run(["podman", "images", "--format", "json"], check=True,
+                                       capture_output=True, text=True).stdout or "[]")
+    for image in old_images(images, lock):
+        print(f"removing the container image {image[:12]}, no longer used by this version of the system")
+        # Without --force: an image a container still uses stays.
+        subprocess.run(["podman", "rmi", image], check=False)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

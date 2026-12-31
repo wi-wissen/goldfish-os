@@ -16,7 +16,7 @@ On the cache (root):
             (server/cache/nginx.conf)
 
 Both are Podman containers (quadlets shipped in the image, pinned by digest
-in server/containers.lock); their images are pulled when the role is
+in the image's containers.lock); their images are pulled when the role is
 switched on, never before. State in /var/lib/goldfish-server/cache/, the
 cached data in /var/cache/goldfish-server/.
 

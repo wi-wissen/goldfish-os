@@ -227,7 +227,7 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   local accounts (roles Schüler:in, Lehrer:in, Admin; by hand, by CSV import or by the
   [import from beste.schule](docs/BESTE-SCHULE.md), each with the same preview, in its
   app *Schulserver*) and shares real folders on its disk with Samba, in the Samba
-  project's container (pinned in `server/containers.lock`): the own folder, one folder per
+  project's container (version in `server/containers.list`): the own folder, one folder per
   group (named like the group; unique ignoring case, so of `chor` and `Chor` one
   is `Chor_`) and the folder *Schule*. Port 445 is open only on the school server, while its role
   is on. Samba speaks only SMB 3.1.1, encrypted and signed, and names no accounts to
@@ -562,8 +562,11 @@ New in version 4, for schools that want it; without it every device works as bef
 Explained step by step for schools: [goldfish-os.de/server/](https://goldfish-os.de/server/)
 ([German](https://goldfish-os.de/de/server/)). Everything of it is in
 [`server/`](server/), installed by `build/87-server.sh`; Samba, zot and nginx run as
-Podman containers pinned by digest in [`server/containers.lock`](server/containers.lock)
-and are pulled only when their role is switched on.
+Podman containers and are pulled only when their role is switched on.
+[`server/containers.list`](server/containers.list) names the allowed version series, for
+example nginx 1.30: every image build takes the newest version of it and pins it by digest
+in the image (`/usr/share/goldfish-server/containers.lock`), so their security updates come
+with the updates of the system. A new series is a change of that file.
 
 - **Two roles, per device.** *Updates zwischenspeichern* (cache, `"cache": true` in
   [device.json](#devicejson)) keeps the system image and the apps for the other devices
@@ -1549,7 +1552,7 @@ openssl rand -base64 32
 A device with `"cache": true` in `device.json` (switch *Updates zwischenspeichern* on the
 page *Server* of Device setup) keeps the system image and the apps for the other devices,
 typically one per room, with or without a school server. Switching it on pulls two
-containers, pinned by digest in [`server/containers.lock`](server/containers.lock): zot, a
+containers, pinned by digest in the image ([versions](#school-server-optional)): zot, a
 pull-through cache of the image's registry, and nginx, which serves the cache on port 47111
 (HTTPS, private networks only) and caches Flathub and FlatPark (summary files are always
 fetched from the origin, everything else is kept). The data lies in

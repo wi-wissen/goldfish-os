@@ -2,7 +2,7 @@
 # technician. The internet hosts are not written here: they come from the
 # table in the README's section "School web filter" (the list that
 # build/required-hosts.py makes at build time, documented there), checked
-# against config/; the container images from server/containers.lock; the
+# against config/; the container images from server/containers.list; the
 # NTP server from the installer; beste.schule from the school server.
 
 import os
@@ -84,7 +84,7 @@ def _internet_hosts():
                  ("Uhrzeit bei <em>Aus dem Netzwerk installieren</em>", "clock for <em>Install over the network</em>")])
     roles = {"zot": "cache", "nginx": "cache", "samba": "server"}
     registries = {"cache": [], "server": []}
-    for line in _read("server/containers.lock").splitlines():
+    for line in _read("server/containers.list").splitlines():
         if "=" in line and not line.startswith("#"):
             name, image = line.split("=", 1)
             host = image.split("/")[0]

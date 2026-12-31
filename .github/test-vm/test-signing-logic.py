@@ -33,8 +33,8 @@ class KeysTest(unittest.TestCase):
         os.makedirs(self.config + "/signing")
         os.makedirs(self.tmp.name + "/server")
         self.write("config/school.env", "# comment\nIMAGE=ghcr.io/Some-School/goldfish-os\n")
-        self.write("server/containers.lock", "# comment\nzot=ghcr.io/project-zot/zot:v2@sha256:" + "0" * 64
-                   + "\nnginx=docker.io/library/nginx:1-alpine\n")
+        self.write("server/containers.list",
+                   "# comment\nzot=ghcr.io/project-zot/zot:v2.*\nnginx=docker.io/library/nginx:1.*-alpine\n")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -87,7 +87,7 @@ class KeysTest(unittest.TestCase):
 
     def test_the_repository_itself(self):
         """Every container of the school server is known to the rules."""
-        pinned = signing.pinned_repositories(os.path.join(ROOT, "server/containers.lock"))
+        pinned = signing.container_repositories(os.path.join(ROOT, "server/containers.list"))
         self.assertEqual(pinned, ["ghcr.io/project-zot/zot", "docker.io/library/nginx",
                                   "quay.io/samba.org/samba-server"])
 

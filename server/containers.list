@@ -1,0 +1,15 @@
+# The container images of the school server feature and the version series
+# that is allowed for each. Every image build takes the newest version of the
+# series (server/newest-containers.py) and writes it with its digest into
+# /usr/share/goldfish-server/containers.lock and the units of the image, so
+# that a rebuild brings their security updates, the VM test runs exactly
+# what schools get, and a device never runs another version than its image
+# names. Moving to another series is one commit, made by a person.
+#
+# NAME=IMAGE:SERIES   (each * stands for one number)
+zot=ghcr.io/project-zot/zot:v2.1.*
+nginx=docker.io/library/nginx:1.30.*-alpine
+# Samba: the project counts its containers v0.9, v0.10 and so on, and every
+# new one is taken. Never a nightly tag: quay.io removes older nightly
+# manifests within days.
+samba=quay.io/samba.org/samba-server:v0.*
