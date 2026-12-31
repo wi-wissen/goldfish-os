@@ -74,7 +74,7 @@
 #
 # Checks (PASS lines): Secure Boot on; the inventory line on the stick; the
 # installer finished and the VM restarted from its disk without the stick;
-# hostname; schule logged in graphically; admin exists in wheel; first-boot
+# hostname; guest logged in graphically; admin exists in wheel; first-boot
 # setup applied and removed its directory; the bootc image reference is
 # registry IMAGE:latest, or IMAGE:testing with "updates": "testing" in
 # device.json from a stick for the channel "testing"; goldfish-update did not
@@ -795,8 +795,8 @@ mark
 wait_for 'Linux version' 3 "the restart"
 wait_for 'goldfish-apply-setup|Apply the device settings' 10 "the first boot of the installed system"
 pass "the VM restarted from its own disk without the stick"
-# systemd-logind: New session '1' of user 'schule' with class 'user' and type 'wayland'.
-wait_for "New session '?[^ ]+'? of user '?schule'?.* type '?wayland" 10 "the automatic login of schule"
+# systemd-logind: New session '1' of user 'guest' with class 'user' and type 'wayland'.
+wait_for "New session '?[^ ]+'? of user '?guest'?.* type '?wayland" 10 "the automatic login of guest"
 wait_for "_?gnome-shell\[[0-9]+\]|org\.gnome\.Shell@wayland" 5 "GNOME Shell"
 sleep 60
 screenshot 06-desktop.png
@@ -817,19 +817,19 @@ sudo chown -R "$(id -u):$(id -g)" "$artifacts"
 serial | sed 's/\x1b\[[0-9;]*m//g' > "$artifacts/serial-clean.log"
 clean=$artifacts/serial-clean.log
 
-grep -E "New session '?[^ ]+'? of user '?schule'?.* type '?wayland" "$clean" | head -n 1
-grep -q -E "gdm-autologin.*session opened for user schule" "$clean" ||
-    fail "no automatic login of schule in the journal"
+grep -E "New session '?[^ ]+'? of user '?guest'?.* type '?wayland" "$clean" | head -n 1
+grep -q -E "gdm-autologin.*session opened for user guest" "$clean" ||
+    fail "no automatic login of guest in the journal"
 grep -q -E "gnome-shell\[[0-9]+\]" "$clean" || fail "GNOME Shell did not run"
-pass "schule was logged in automatically into a graphical session (GDM autologin, GNOME Shell)"
-# The screenshots and the wallpaper check need schule's session to still be
+pass "guest was logged in automatically into a graphical session (GDM autologin, GNOME Shell)"
+# The screenshots and the wallpaper check need guest's session to still be
 # there; a crashed GNOME Shell leaves GDM's login screen behind.
-schule_uid=$(grep -a -o -E "session opened for user schule\(uid=[0-9]+\)" "$clean" | head -n 1 | grep -o -E '[0-9]+' || true)
-[ -n "$schule_uid" ] || fail "the journal does not show schule's user ID"
-if crash=$(shell_crash "$clean" "$schule_uid" "$artifacts/shell-crash.log"); then
+guest_uid=$(grep -a -o -E "session opened for user guest\(uid=[0-9]+\)" "$clean" | head -n 1 | grep -o -E '[0-9]+' || true)
+[ -n "$guest_uid" ] || fail "the journal does not show guest's user ID"
+if crash=$(shell_crash "$clean" "$guest_uid" "$artifacts/shell-crash.log"); then
     fail "${crash} (shell-crash.log)"
 fi
-pass "schule's GNOME Shell did not crash (no core dump of gnome-shell for uid ${schule_uid} in the journal)"
+pass "guest's GNOME Shell did not crash (no core dump of gnome-shell for uid ${guest_uid} in the journal)"
 
 grep -q -E "Finished goldfish-firstboot-setup.service" "$clean" || fail "the first-boot setup did not finish"
 pass "the first-boot setup ran"

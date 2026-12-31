@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2015,SC2154 # sourced by in-container.sh: pass, fail, peer, prop, schule, out, src
+# shellcheck shell=bash disable=SC2015,SC2154 # sourced by in-container.sh: pass, fail, peer, prop, guest, out, src
 # "Meine Dateien" and the drive lock against a real SMB server
 # (netdrives-smb.py): Samba with two shares on one host, a double unmount,
 # a file kept open during the lock, signing in again after the unlock.
@@ -35,7 +35,7 @@ echo '{"version": 1, "services": [{"name": "Schule", "drives": [{"name": "{user}
 chmod 0644 "$nd_smb_conf"
 sed "s#^CONFIG = .*#CONFIG = \"$nd_smb_conf\"#" "$src/netdrives/goldfish-netdrives" > /tmp/goldfish-netdrives-smb
 chmod 0755 /tmp/goldfish-netdrives-smb
-(schule env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals LANG=de_DE.UTF-8 timeout 240 python3 \
+(guest env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals LANG=de_DE.UTF-8 timeout 240 python3 \
     "$src/classroom/tests/netdrives-smb.py" /tmp/goldfish-netdrives-smb > "$out/nd-smb.txt" 2> "$out/nd-smb.log" &)
 for _ in $(seq 120); do grep -q "^STEP open " "$out/nd-smb.txt" 2> /dev/null && break; sleep 1; done
 peer nd-smb-lock 'send:{"cmd":"drives","on":true}' wait:10

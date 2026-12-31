@@ -6,7 +6,7 @@
 // survive the reset at the next boot. (Plain ECMAScript 5: polkit's
 // JavaScript engine does not know newer syntax such as "let".)
 polkit.addRule(function(action, subject) {
-    if (subject.user != "schule") {
+    if (subject.user != "guest") {
         return polkit.Result.NOT_HANDLED;
     }
     var deniedPrefixes = [

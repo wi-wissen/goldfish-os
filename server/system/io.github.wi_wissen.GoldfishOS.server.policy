@@ -4,7 +4,7 @@
 <!-- The app "Schulserver" starts its root helper with pkexec, which asks
      for the admin password: the admin account's answer is remembered for a
      few minutes (auth_admin_keep), as for Device setup; the shared account
-     schule is asked every time (09-goldfish-server.rules). -->
+     guest is asked every time (09-goldfish-server.rules). -->
 <policyconfig>
   <vendor>Goldfish OS</vendor>
   <action id="io.github.wi_wissen.GoldfishOS.server">

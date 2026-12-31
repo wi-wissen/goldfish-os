@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "account_name": "School",
   "bookmarks": [
     { "title": "LernSax", "url": "https://www.lernsax.de" },
     { "title": "Timetable", "url": "https://example.org/plan" }

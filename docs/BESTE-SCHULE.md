@@ -63,7 +63,7 @@ Anwendungen*, **widerrufen**. The school server does not keep the access anyway 
 
 The sign-in runs in the root helper of the app, never in the app itself: the access
 token stays in its memory only for the download, is never written to the disk or a log,
-and the shared account `schule` cannot read it. The school server asks only for read
+and the shared account `guest` cannot read it. The school server asks only for read
 access (`api:read`).
 
 ## Only if the app asks for a Client-ID: create your own client

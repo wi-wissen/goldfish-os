@@ -1,11 +1,11 @@
-# Desktop defaults of Goldfish OS, for every account (schule and admin).
+# Desktop defaults of Goldfish OS, for every account (guest and admin).
 #
 # How the files in config/dconf/ work: each directory is copied to
 # /etc/dconf/db/<name>.d/ in the image and compiled with "dconf update".
 #
 #   local.d/   defaults for every account
-#   schule.d/  only for the shared account schule: what differs from the
-#              defaults (no lock screen) and, in locks/, the settings schule
+#   guest.d/  only for the shared account guest: what differs from the
+#              defaults (no lock screen) and, in locks/, the settings guest
 #              cannot change. The admin account keeps GNOME's lock screen
 #              and can change everything.
 #   gdm.d/     the login screen
@@ -61,7 +61,7 @@ picture-options='zoom'
 
 [org/gnome/desktop/screensaver]
 # The lock screen shows the wallpaper, too. (The shared account has no lock
-# screen, see schule.d/; the admin account keeps it.)
+# screen, see guest.d/; the admin account keeps it.)
 picture-uri='file:///run/goldfish/wallpaper.jpg'
 
 [org/gnome/settings-daemon/plugins/power]
@@ -94,7 +94,7 @@ tap-to-click=true
 # (windows snap to halves and quarters of the screen) and Goldfish's
 # goldfish-desktop-start (the session starts on the desktop) and goldfish-day
 # (covers the session of an earlier day after waking up). Locked for the
-# shared account (schule.d/locks/), so that they cannot be switched off;
+# shared account (guest.d/locks/), so that they cannot be switched off;
 # user-installed extensions are not allowed. The shared account gets the
 # list of its device's layout (layouts/taskbar or layouts/dock).
 enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', 'tiling-assistant@leleat-on-github', 'goldfish-desktop-start@wi-wissen.github.io', 'goldfish-day@wi-wissen.github.io']

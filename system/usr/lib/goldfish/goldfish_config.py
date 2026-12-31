@@ -74,7 +74,7 @@ SECRET_TOPICS = ("classroom", "server")
 ROLES = ("teacher", "pupil")
 # What device.json's "login" does at the start: "automatic" signs the shared
 # account in (GDM's automatic login), "screen" shows the login screen, where
-# a click on "Schule" signs in without a password.
+# a click on its name signs in without a password.
 LOGINS = ("automatic", "screen")
 # "daily_restart": desktop.json holds the school's value (the school server hands
 # it out), device.json the device's own; "school" (default) follows the school.
@@ -103,6 +103,11 @@ WALLPAPERS_DIR = "/usr/share/backgrounds/goldfish"
 # The layout goldfish-apply-setup --boot wrote into the dconf database
 # goldfish-layout at this start (see booted_layout).
 BOOTED_LAYOUT = "/run/goldfish/device-layout"
+# desktop.json "account_name": the name of the shared account on the screen (the
+# account itself is always "guest"). It is the comment field of /etc/passwd,
+# where ":" ends the field, "," a part of it, and "&" stands for the user name.
+ACCOUNT_NAME = re.compile(r"^[^\s:,&\x00-\x1f\x7f-\x9f](?:[^:,&\x00-\x1f\x7f-\x9f]{0,38}[^\s:,&\x00-\x1f\x7f-\x9f])?\Z")
+LOCALE_CONF = "/etc/locale.conf"
 # The placeholder of the example admin.json that must not reach a device.
 EXAMPLE_ADMIN_PASSWORD = "change-me"
 # The placeholder of the example classroom.json: every school makes its own key.
@@ -484,7 +489,7 @@ def check_wallpaper_file(c, name, package_dir):
 
 
 def check_desktop(c, obj, package_dir=None):
-    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"))
+    c.keys((), obj, ("version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"))
     if "bookmarks" in obj and c.is_type(("bookmarks",), obj["bookmarks"], list):
         for index, mark in enumerate(obj["bookmarks"]):
             path = ("bookmarks", index)
@@ -519,6 +524,11 @@ def check_desktop(c, obj, package_dir=None):
     if daily is not None and daily not in SCHOOL_DAILY_RESTARTS:
         c.add(("daily_restart",), f"\"daily_restart\" is \"on\" or \"off\", not \"{daily}\".",
               f"\"daily_restart\" ist \"on\" oder \"off\", nicht \"{daily}\".")
+    shown = c.text((), obj, "account_name")
+    if shown is not None and not ACCOUNT_NAME.match(shown):
+        c.add(("account_name",), "\"account_name\" is a name of 1 to 40 characters without : , & and without "
+              "spaces at the start or end.",
+              "\"account_name\" ist ein Name aus 1 bis 40 Zeichen ohne : , & und ohne Leerzeichen am Anfang oder Ende.")
     if "appearance" in obj and c.is_type(("appearance",), obj["appearance"], dict):
         look = obj["appearance"]
         c.keys(("appearance",), look, ("style", "accent", "wallpaper"))
@@ -984,6 +994,26 @@ def device_login(config_dir=CONFIG_DIR):
     """What the device shows at the start: "automatic" (default) or "screen"."""
     device = load_applied("device", config_dir) or {}
     return "screen" if device.get("login") == "screen" else "automatic"
+
+
+def default_account_name(locale_conf=LOCALE_CONF):
+    """The name of the shared account without "account_name": in the language of
+    the system."""
+    try:
+        with open(locale_conf, encoding="utf-8") as f:
+            for line in f:
+                key, _, value = line.strip().partition("=")
+                if key == "LANG":
+                    return "Gast" if re.match(r"de(?![a-z])", value.strip("\"'")) else "Guest"
+    except (OSError, UnicodeDecodeError):
+        pass
+    return "Guest"
+
+
+def account_name(config_dir=CONFIG_DIR, locale_conf=LOCALE_CONF):
+    """The name of the shared account on the screen (goldfish-reset-home sets it)."""
+    name = (load_applied("desktop", config_dir) or {}).get("account_name")
+    return name if isinstance(name, str) and ACCOUNT_NAME.match(name) else default_account_name(locale_conf)
 
 
 def school_daily_restart(config_dir=CONFIG_DIR):

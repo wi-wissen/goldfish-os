@@ -38,7 +38,7 @@ rm -rf /usr/share/goldfish/home-template
 install -d -m 0755 /usr/share/goldfish/home-template
 install_tree /ctx/config/home-template /usr/share/goldfish/home-template
 find /usr/share/goldfish/home-template -name .gitkeep -delete
-# The note in Downloads of schule, one directory per language (see
+# The note in Downloads of guest, one directory per language (see
 # goldfish-home-folders); every language needs its name and both texts.
 rm -rf /usr/share/goldfish/downloads-note
 install_tree /ctx/config/downloads-note /usr/share/goldfish/downloads-note
@@ -47,13 +47,13 @@ for dir in /usr/share/goldfish/downloads-note/*/; do
         [ -s "${dir}${file}" ] || { echo "config/downloads-note/$(basename "$dir")/${file} is missing or empty" >&2; exit 1; }
     done
 done
-# The login keyring of schule (config/home-template/.local/share/keyrings/):
+# The login keyring of guest (config/home-template/.local/share/keyrings/):
 # an empty keyring in the plain format that gnome-keyring writes for an empty
-# password. schule logs in without a password, so an encrypted keyring could
+# password. guest logs in without a password, so an encrypted keyring could
 # never be unlocked, and apps that store a secret would ask for a keyring
 # password. The secret service (oo7-daemon, gnome-keyring) opens a plain
-# keyring without asking. What schule stores there is not encrypted, but it
-# is private to schule and gone at the next boot, like everything in the home.
+# keyring without asking. What guest stores there is not encrypted, but it
+# is private to guest and gone at the next boot, like everything in the home.
 if [ -d /usr/share/goldfish/home-template/.local/share/keyrings ]; then
     chmod 0700 /usr/share/goldfish/home-template/.local/share/keyrings
     chmod 0600 /usr/share/goldfish/home-template/.local/share/keyrings/*
@@ -90,6 +90,7 @@ python3 -c 'import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]
 python3 -B /ctx/build/check-env-parsers.py /usr/libexec/goldfish/env-value /usr/lib/goldfish
 
 systemctl enable \
+    goldfish-rename-account.service \
     goldfish-reset-home.service \
     goldfish-firstboot-setup.service \
     goldfish-secrets.service \
@@ -202,10 +203,10 @@ esac
 # /etc/security/sepermit.conf is let in without a password while SELinux is
 # enforcing, and refused while it is not. Only gdm-password has it in its
 # auth stack: su, sudo, login (text console), polkit and sshd still check
-# the password field, which is "*" for schule (no password matches, see
+# the password field, which is "*" for guest (no password matches, see
 # goldfish-reset-home). sepermit.conf belongs to pam, not to authselect.
 grep -q '^auth .*pam_selinux_permit.so' /usr/lib/pam.d/gdm-password ||
-    { echo "/usr/lib/pam.d/gdm-password has no pam_selinux_permit: schule could not sign in on the login screen" >&2; exit 1; }
-grep -q -x 'schule' /etc/security/sepermit.conf || printf '\n# Goldfish OS: the shared account signs in on the login screen without a password.\nschule\n' >> /etc/security/sepermit.conf
+    { echo "/usr/lib/pam.d/gdm-password has no pam_selinux_permit: guest could not sign in on the login screen" >&2; exit 1; }
+grep -q -x 'guest' /etc/security/sepermit.conf || printf '\n# Goldfish OS: the shared account signs in on the login screen without a password.\nguest\n' >> /etc/security/sepermit.conf
 grep -q '^SELINUX=enforcing' /etc/selinux/config ||
-    { echo "SELinux is not enforcing: pam_sepermit would refuse schule on the login screen" >&2; exit 1; }
+    { echo "SELinux is not enforcing: pam_sepermit would refuse guest on the login screen" >&2; exit 1; }

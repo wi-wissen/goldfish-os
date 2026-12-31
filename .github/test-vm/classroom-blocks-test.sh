@@ -4,19 +4,19 @@
 # its helpers and those of run-test.sh.
 #
 #   check 32o "USB-Sticks gesperrt": an emulated USB stick (QEMU usb-storage,
-#             plugged in at runtime). Before: schule mounts it. Blocked: it is
+#             plugged in at runtime). Before: guest mounts it. Blocked: it is
 #             unmounted, polkit answers "no" (no question for a password) for
-#             a removable drive and still "yes" for ejecting, schule's mount
+#             a removable drive and still "yes" for ejecting, guest's mount
 #             is refused, Files shows the refusal, a stick plugged in while
 #             blocked is not mounted, root still mounts it and admin is still
-#             asked for its own password, the rule is below /run only, schule
-#             cannot remove it, the taskbar says it. Unblocked: schule mounts
+#             asked for its own password, the rule is below /run only, guest
+#             cannot remove it, the taskbar says it. Unblocked: guest mounts
 #             it again.
 #   check 32p "Mediengeräte gesperrt": an emulated MTP device (QEMU usb-mtp).
-#             Before: the device node has schule's ACL (udev's uaccess) and
+#             Before: the device node has guest's ACL (udev's uaccess) and
 #             gvfs mounts it. Blocked: the mount ends (gvfs's process for the
 #             device is ended), the node has no ACL,
-#             schule cannot open it and gvfs cannot mount it, admin (wheel)
+#             guest cannot open it and gvfs cannot mount it, admin (wheel)
 #             can, a device plugged in while blocked gets no ACL, the taskbar
 #             says it. Unblocked: the ACL is back without plugging it in
 #             again, gvfs mounts it. If QEMU has no usb-mtp or the guest does
@@ -50,8 +50,8 @@ cr_stick_unplug() {
     sleep 3   # QEMU frees the drive's id once the guest let the device go
 }
 cr_stick_mounts() { vm_ssh "findmnt -n -o TARGET -S LABEL=STICK" 2> /dev/null || true; }
-# Mounts the stick as a program of schule's session does (udisks2 asks
-# polkit for schule's active session); prints what udisksctl said.
+# Mounts the stick as a program of guest's session does (udisks2 asks
+# polkit for guest's active session); prints what udisksctl said.
 cr_stick_mount() {
     vm_root "rm -f /tmp/cr-mount.txt; printf '%s\n' 'udisksctl mount --no-user-interaction -b ${cr_stick} > /tmp/cr-mount.txt 2>&1; echo \"status \$?\" >> /tmp/cr-mount.txt' > /tmp/cr-mount.sh; chmod 0755 /tmp/cr-mount.sh"
     in_session "goldfish-test-mount-$RANDOM" sh /tmp/cr-mount.sh || true
@@ -74,10 +74,10 @@ cr_32o() {
     auto=$(cr_stick_mounts)
     [ -n "$auto" ] || cr_stick_mount > "$artifacts/classroom-storage-mount-before.txt"
     before=$(cr_stick_mounts)
-    [[ "$before" == /run/media/schule/* ]] ||
-        fail "schule could not mount the stick before the block: '${before}' (classroom-storage-mount-before.txt)"
+    [[ "$before" == /run/media/guest/* ]] ||
+        fail "guest could not mount the stick before the block: '${before}' (classroom-storage-mount-before.txt)"
     [ "$(polkit_check "$cr_mount_action" --detail drive.removable true)" = yes ] ||
-        fail "polkit does not allow schule to mount a removable drive before the block"
+        fail "polkit does not allow guest to mount a removable drive before the block"
 
     cr_peer classroom-storage wait:2 'send:{"cmd":"storage","on":true}' wait:8
     [ "$(cr_prop StorageBlocked)" = "b true" ] || fail "StorageBlocked is not true after the block (classroom-storage.txt)"
@@ -89,17 +89,17 @@ cr_32o() {
     removable=$(polkit_check "$cr_mount_action" --detail drive.removable true)
     cr_avc classroom-storage-avc.txt
     [ "$removable" = no ] ||
-        fail "polkit answers '${removable}', not 'no', for schule mounting a removable drive (classroom-storage-rule.txt, classroom-storage-avc.txt)"
+        fail "polkit answers '${removable}', not 'no', for guest mounting a removable drive (classroom-storage-rule.txt, classroom-storage-avc.txt)"
     [ "$(polkit_check "$cr_mount_action")" = yes ] || fail "the block also refuses drives that are not removable"
     [ "$(polkit_check org.freedesktop.udisks2.eject-media --detail drive.removable true)" = yes ] ||
         fail "the block also refuses ejecting"
     [ "$(polkit_check org.freedesktop.udisks2.modify-device --detail drive.removable true)" = no ] ||
-        fail "schule may still format a removable drive while blocked"
+        fail "guest may still format a removable drive while blocked"
     refused=$(cr_stick_mount)
     echo "$refused" > "$artifacts/classroom-storage-mount-blocked.txt"
-    [ -z "$(cr_stick_mounts)" ] || fail "schule mounted the stick while blocked (classroom-storage-mount-blocked.txt)"
+    [ -z "$(cr_stick_mounts)" ] || fail "guest mounted the stick while blocked (classroom-storage-mount-blocked.txt)"
     grep -q -i "not authorized\|NotAuthorized" <<< "$refused" ||
-        fail "udisks2 did not answer 'not authorized' to schule (classroom-storage-mount-blocked.txt)"
+        fail "udisks2 did not answer 'not authorized' to guest (classroom-storage-mount-blocked.txt)"
 
     # Files: a click on the stick in the sidebar shows the refusal, no
     # question for a password.
@@ -123,8 +123,8 @@ cr_32o() {
         warn "check 32o: the stick was not found in the sidebar of Files (classroom-storage-files.png)"
     fi
     press esc
-    vm_root "systemctl --user --machine=schule@.host stop goldfish-test-files-stick" > /dev/null 2>&1 || true
-    as_schule "nautilus -q" > /dev/null 2>&1 || true
+    vm_root "systemctl --user --machine=guest@.host stop goldfish-test-files-stick" > /dev/null 2>&1 || true
+    as_guest "nautilus -q" > /dev/null 2>&1 || true
     monitor "device_del cr-tablet" || true
     [ -z "$(cr_stick_mounts)" ] || fail "the click in Files mounted the stick while blocked"
 
@@ -142,11 +142,11 @@ cr_32o() {
     [ "$(cr_stick_mounts)" = "$root_mount" ] || fail "the block unmounted what root mounted (${root_mount})"
     vm_root "udisksctl unmount -b ${cr_stick}" > /dev/null 2>&1 || true
     [ "$admin" != 1 ] || fail "polkit refuses admin while blocked (pkcheck ended with 1)"
-    # schule cannot lift it; nothing is in the permanent configuration.
-    as_schule "rm -f ${cr_storage_rule}; : > ${cr_storage_rule}; busctl set-property ${cr_bus} StorageBlocked b false" \
-        > "$artifacts/classroom-storage-schule.txt" 2>&1 || true
-    vm_root "test -s ${cr_storage_rule}" || fail "schule removed or emptied the polkit rule (classroom-storage-schule.txt)"
-    [ "$(cr_prop StorageBlocked)" = "b true" ] || fail "schule lifted the block over D-Bus"
+    # guest cannot lift it; nothing is in the permanent configuration.
+    as_guest "rm -f ${cr_storage_rule}; : > ${cr_storage_rule}; busctl set-property ${cr_bus} StorageBlocked b false" \
+        > "$artifacts/classroom-storage-guest.txt" 2>&1 || true
+    vm_root "test -s ${cr_storage_rule}" || fail "guest removed or emptied the polkit rule (classroom-storage-guest.txt)"
+    [ "$(cr_prop StorageBlocked)" = "b true" ] || fail "guest lifted the block over D-Bus"
     [ -z "$(vm_root "grep -l -r -i 'goldfish-classroomd' /etc/polkit-1 /usr/share/polkit-1 2> /dev/null; ls /etc/polkit-1/rules.d /usr/share/polkit-1/rules.d | grep -i storage" || true)" ] ||
         fail "the block is in the permanent polkit configuration"
     sleep 2
@@ -158,13 +158,13 @@ cr_32o() {
     vm_root "test ! -e ${cr_storage_rule}" || fail "the polkit rule is still there after unblocking"
     sleep 2
     [ "$(polkit_check "$cr_mount_action" --detail drive.removable true)" = yes ] ||
-        fail "polkit still refuses schule after unblocking"
+        fail "polkit still refuses guest after unblocking"
     cr_stick_mount > "$artifacts/classroom-storage-mount-after.txt"
     after=$(cr_stick_mounts)
-    as_schule "udisksctl unmount --no-user-interaction -b ${cr_stick}" > /dev/null 2>&1 || vm_root "udisksctl unmount -b ${cr_stick}" > /dev/null 2>&1 || true
+    as_guest "udisksctl unmount --no-user-interaction -b ${cr_stick}" > /dev/null 2>&1 || vm_root "udisksctl unmount -b ${cr_stick}" > /dev/null 2>&1 || true
     cr_stick_unplug
-    [[ "$after" == /run/media/schule/* ]] || fail "schule cannot mount the stick after unblocking: '${after}' (classroom-storage-mount-after.txt)"
-    pass "check 32o: before, schule had the stick at ${before} (automatic: ${auto:-no}); blocked: unmounted, polkit 'no' for removable drives (other drives and ejecting still 'yes', formatting 'no'), udisks2 refused schule, no password question in Files, a stick plugged in later stayed unmounted, root mounted it (${root_mount}) and the block left that alone, admin is not refused (pkcheck ${admin}), the rule is below /run only and schule cannot remove it, \"USB-Sticks sind gesperrt\" in the taskbar; unblocked: mounted again at ${after} (classroom-storage*.txt, classroom-storage-refused.png, classroom-storage-indicator.png)"
+    [[ "$after" == /run/media/guest/* ]] || fail "guest cannot mount the stick after unblocking: '${after}' (classroom-storage-mount-after.txt)"
+    pass "check 32o: before, guest had the stick at ${before} (automatic: ${auto:-no}); blocked: unmounted, polkit 'no' for removable drives (other drives and ejecting still 'yes', formatting 'no'), udisks2 refused guest, no password question in Files, a stick plugged in later stayed unmounted, root mounted it (${root_mount}) and the block left that alone, admin is not refused (pkcheck ${admin}), the rule is below /run only and guest cannot remove it, \"USB-Sticks sind gesperrt\" in the taskbar; unblocked: mounted again at ${after} (classroom-storage*.txt, classroom-storage-refused.png, classroom-storage-indicator.png)"
 }
 
 # The USB devices of the VM that udev knows as media devices: "sysfs-path node".
@@ -179,7 +179,7 @@ cr_media_nodes() {
 }
 cr_media_node() { cr_media_nodes | head -n 1 | awk '{print $2}'; }
 cr_media_wait() { for _ in $(seq 15); do [ -z "$(cr_media_node)" ] || return 0; sleep 1; done; return 1; }
-cr_media_acl() { vm_root "getfacl -p $1 2> /dev/null | grep -c '^user:schule:rw' ; true" | tail -n 1; }
+cr_media_acl() { vm_root "getfacl -p $1 2> /dev/null | grep -c '^user:guest:rw' ; true" | tail -n 1; }
 cr_media_describe() { # node file
     vm_root "stat -c '%n %U:%G %a' $1; getfacl -p $1; udevadm info --query=property --name=$1 | grep -E 'TAGS|ID_MTP|ID_MEDIA|ID_PTP|ID_GPHOTO|GOLDFISH'" >> "$artifacts/$2" 2>&1 || true
 }
@@ -188,9 +188,9 @@ cr_mtp_plug() {
     echo "Goldfish OS test" | sudo tee "$work/mtp-root/hallo.txt" > /dev/null
     monitor "device_add usb-mtp,bus=xhci.0,id=crmtp,rootdir=${work}/mtp-root,desc=GoldPhone,readonly=on"
 }
-cr_mtp_uri() { as_schule "gio mount -li 2> /dev/null | sed -n 's/^ *activation_root=\(mtp:.*\)/\1/p' | head -n 1" || true; }
-# 1 if schule has an MTP device mounted (gvfs lists the mount twice), else 0.
-cr_mtp_mounted() { as_schule "gio mount -l 2> /dev/null | grep -q -- '-> mtp://' && echo 1 || echo 0" | tail -n 1; }
+cr_mtp_uri() { as_guest "gio mount -li 2> /dev/null | sed -n 's/^ *activation_root=\(mtp:.*\)/\1/p' | head -n 1" || true; }
+# 1 if guest has an MTP device mounted (gvfs lists the mount twice), else 0.
+cr_mtp_mounted() { as_guest "gio mount -l 2> /dev/null | grep -q -- '-> mtp://' && echo 1 || echo 0" | tail -n 1; }
 
 cr_32p() {
     log "check 32p: \"Mediengeräte gesperrt\" (MTP, PTP)"
@@ -213,15 +213,15 @@ cr_32p() {
     node=$(cr_media_node)
     echo "kind: ${kind}; before the block: ${node}" >> "$artifacts/$out"
     cr_media_describe "$node" "$out"
-    [ "$(cr_media_acl "$node")" = 1 ] || fail "${node} has no ACL for schule before the block (${out})"
+    [ "$(cr_media_acl "$node")" = 1 ] || fail "${node} has no ACL for guest before the block (${out})"
     uri=""
     if [ "$kind" = mtp ]; then
         for _ in $(seq 10); do uri=$(cr_mtp_uri); [ -z "$uri" ] || break; sleep 1; done
-        as_schule "gio mount -li" > "$artifacts/classroom-media-gvfs.txt" 2>&1 || true
+        as_guest "gio mount -li" > "$artifacts/classroom-media-gvfs.txt" 2>&1 || true
         [ -n "$uri" ] || fail "gvfs does not show the emulated MTP device as a volume (classroom-media-gvfs.txt)"
         # GNOME mounts it by itself when it is plugged in; if not, now.
-        as_schule "gio mount '${uri}' 2> /dev/null; gio list '${uri}'" > "$artifacts/classroom-media-mount-before.txt" 2>&1 ||
-            fail "schule could not open the MTP device before the block (classroom-media-mount-before.txt)"
+        as_guest "gio mount '${uri}' 2> /dev/null; gio list '${uri}'" > "$artifacts/classroom-media-mount-before.txt" 2>&1 ||
+            fail "guest could not open the MTP device before the block (classroom-media-mount-before.txt)"
         [ "$(cr_mtp_mounted)" = 1 ] || fail "the MTP device is not mounted before the block"
     fi
 
@@ -234,17 +234,17 @@ cr_32p() {
     echo "blocked: ${blocked_node}" >> "$artifacts/$out"
     cr_media_describe "$blocked_node" "$out"
     cr_avc classroom-media-avc.txt
-    [ "$(cr_media_acl "$blocked_node")" = 0 ] || fail "${blocked_node} still has an ACL for schule while blocked (${out}, classroom-media-avc.txt)"
-    as_schule "test -w ${blocked_node}" && fail "schule can still open ${blocked_node} for writing while blocked (${out})"
+    [ "$(cr_media_acl "$blocked_node")" = 0 ] || fail "${blocked_node} still has an ACL for guest while blocked (${out}, classroom-media-avc.txt)"
+    as_guest "test -w ${blocked_node}" && fail "guest can still open ${blocked_node} for writing while blocked (${out})"
     vm_ssh "test -w ${blocked_node}" || fail "admin (wheel) cannot open ${blocked_node} while blocked (${out})"
     if [ "$kind" = mtp ]; then
         [ "$(cr_mtp_mounted)" = 0 ] || fail "the MTP device is still mounted while blocked"
         uri=$(cr_mtp_uri)
         if [ -n "$uri" ]; then
-            as_schule "gio mount '${uri}' && gio list '${uri}'" > "$artifacts/classroom-media-mount-blocked.txt" 2>&1 &&
-                fail "schule opened the MTP device while blocked (classroom-media-mount-blocked.txt)"
+            as_guest "gio mount '${uri}' && gio list '${uri}'" > "$artifacts/classroom-media-mount-blocked.txt" 2>&1 &&
+                fail "guest opened the MTP device while blocked (classroom-media-mount-blocked.txt)"
         fi
-        [ "$(cr_mtp_mounted)" = 0 ] || fail "schule mounted the MTP device while blocked"
+        [ "$(cr_mtp_mounted)" = 0 ] || fail "guest mounted the MTP device while blocked"
     fi
     # Plugged in while blocked.
     monitor "device_del crmtp"
@@ -255,16 +255,16 @@ cr_32p() {
     again_node=$(cr_media_node)
     echo "plugged in while blocked: ${again_node}" >> "$artifacts/$out"
     cr_media_describe "$again_node" "$out"
-    [ "$(cr_media_acl "$again_node")" = 0 ] || fail "a media device plugged in while blocked has an ACL for schule (${out})"
-    as_schule "rm -f ${cr_media_rule}; : > ${cr_media_rule}; busctl set-property ${cr_bus} MediaBlocked b false; setfacl -m u:schule:rw ${again_node}" \
-        > "$artifacts/classroom-media-schule.txt" 2>&1 || true
-    vm_root "test -s ${cr_media_rule}" || fail "schule removed or emptied the udev rule (classroom-media-schule.txt)"
-    [ "$(cr_media_acl "$again_node")" = 0 ] || fail "schule gave itself the ACL (classroom-media-schule.txt)"
+    [ "$(cr_media_acl "$again_node")" = 0 ] || fail "a media device plugged in while blocked has an ACL for guest (${out})"
+    as_guest "rm -f ${cr_media_rule}; : > ${cr_media_rule}; busctl set-property ${cr_bus} MediaBlocked b false; setfacl -m u:guest:rw ${again_node}" \
+        > "$artifacts/classroom-media-guest.txt" 2>&1 || true
+    vm_root "test -s ${cr_media_rule}" || fail "guest removed or emptied the udev rule (classroom-media-guest.txt)"
+    [ "$(cr_media_acl "$again_node")" = 0 ] || fail "guest gave itself the ACL (classroom-media-guest.txt)"
     [ -z "$(vm_root "ls /etc/udev/rules.d 2> /dev/null | grep -i classroom" || true)" ] || fail "the block is in /etc/udev/rules.d"
     # Other devices keep their access: the sound card and the webcam nodes.
     vm_root "for n in /dev/snd/controlC0 /dev/video0; do [ -e \$n ] && getfacl -p \$n; done" > "$artifacts/classroom-media-others.txt" 2>&1 || true
-    grep -q "^user:schule:rw" "$artifacts/classroom-media-others.txt" ||
-        fail "the sound card lost schule's ACL while media devices are blocked (classroom-media-others.txt)"
+    grep -q "^user:guest:rw" "$artifacts/classroom-media-others.txt" ||
+        fail "the sound card lost guest's ACL while media devices are blocked (classroom-media-others.txt)"
     sleep 1
     cr_quick_settings classroom-media-indicator.png | grep -q "Medienger.te gesperrt" ||
         fail "Quick Settings do not say \"Mediengeräte gesperrt\" (classroom-media-indicator.png)"
@@ -276,20 +276,20 @@ cr_32p() {
     echo "unblocked (not plugged in again): ${after_node}" >> "$artifacts/$out"
     cr_media_describe "$after_node" "$out"
     [ "$after_node" = "$again_node" ] || fail "the device was plugged in again by unblocking (${again_node} -> ${after_node})"
-    [ "$(cr_media_acl "$after_node")" = 1 ] || fail "${after_node} did not get schule's ACL back after unblocking (${out})"
+    [ "$(cr_media_acl "$after_node")" = 1 ] || fail "${after_node} did not get guest's ACL back after unblocking (${out})"
     [ "$(vm_root "stat -c '%U:%G %a' ${after_node}")" = "root:root 664" ] ||
         fail "${after_node} did not get its owner and mode back after unblocking (${out})"
     gvfs="not tried (no emulated MTP device)"
     if [ "$kind" = mtp ]; then
         uri=$(cr_mtp_uri)
-        as_schule "gio mount '${uri}' 2> /dev/null; gio list '${uri}'" > "$artifacts/classroom-media-mount-after.txt" 2>&1 ||
-            fail "schule cannot open the MTP device after unblocking (classroom-media-mount-after.txt)"
-        as_schule "gio mount -u '${uri}'" > /dev/null 2>&1 || true
+        as_guest "gio mount '${uri}' 2> /dev/null; gio list '${uri}'" > "$artifacts/classroom-media-mount-after.txt" 2>&1 ||
+            fail "guest cannot open the MTP device after unblocking (classroom-media-mount-after.txt)"
+        as_guest "gio mount -u '${uri}'" > /dev/null 2>&1 || true
         gvfs="gvfs mounted it before and after, lost the mount with the block and could not mount it while blocked"
     fi
     monitor "device_del crmtp" || true
     vm_root "rm -f /run/udev/rules.d/69-goldfish-test-media.rules; udevadm control --reload" || true
-    pass "check 32p (${kind}): ${node} had schule's ACL; blocked: no ACL, root:wheel 0660, schule cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; schule cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL, root:root and 0664 are back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
+    pass "check 32p (${kind}): ${node} had guest's ACL; blocked: no ACL, root:wheel 0660, guest cannot open it, admin can; plugged in while blocked (${again_node}): no ACL; guest cannot remove the rule or set the ACL; the sound card keeps its ACL; \"Mediengeräte sind gesperrt\" in the taskbar; unblocked: the ACL, root:root and 0664 are back on the same node; ${gvfs} (classroom-media*.txt, classroom-media-indicator.png)"
 }
 
 cr_32q() {
@@ -347,7 +347,7 @@ cr_32q() {
 
 # After a failed check of this file.
 cr_blocks_recover() {
-    vm_root "systemctl --user --machine=schule@.host stop goldfish-test-files-stick" > /dev/null 2>&1 || true
+    vm_root "systemctl --user --machine=guest@.host stop goldfish-test-files-stick" > /dev/null 2>&1 || true
     for id in crstickdev crmtp cr-tablet; do monitor "device_del ${id}" > /dev/null 2>&1 || true; done
     vm_root "rm -f /run/udev/rules.d/69-goldfish-test-media.rules" > /dev/null 2>&1 || true
     if [ "$(cr_prop StorageBlocked 2> /dev/null)" = "b true" ] || [ "$(cr_prop MediaBlocked 2> /dev/null)" = "b true" ]; then

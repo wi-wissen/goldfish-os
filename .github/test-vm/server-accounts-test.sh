@@ -119,11 +119,11 @@ type_text() {
     done
     press "${keys[@]}"
 }
-as_schule() {
-    vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
+as_guest() {
+    vm_root device "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 close_overview() {
-    as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
+    as_guest "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
     sleep 1
 }
 shot() { # FILE: a screenshot of the device, on the desktop
@@ -145,7 +145,7 @@ click_text() { # WORD SCREENSHOT [box]: clicks a word on a fresh screenshot
     click $xy
 }
 nd_journal() { vm_root device "journalctl --no-pager -o cat --since=@$1 _SYSTEMD_USER_UNIT=goldfish-netdrives.service" || true; }
-nd_mounts() { as_schule "gio mount -l 2> /dev/null | grep -F -- '-> smb://'" || true; }
+nd_mounts() { as_guest "gio mount -l 2> /dev/null | grep -F -- '-> smb://'" || true; }
 # The app Schulserver on the server's screen: a page, its report and a screenshot.
 server_app() { # PAGE SCREENSHOT [OPTIONS]
     vm_root server "rm -f /root/s4-report.json"
@@ -163,8 +163,8 @@ server_app_stop() { gui_stop server goldfish-test-s4; }
 # Signs in through Meine Dateien with a first password and sets a new one.
 gui_first_sign_in() { # USERNAME FIRST NEW TAG
     local user=$1 first=$2 new=$3 tag=$4 since journal
-    as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 ||
-        vm_root device "systemctl --user --machine=schule@.host start goldfish-netdrives.service"
+    as_guest "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 ||
+        vm_root device "systemctl --user --machine=guest@.host start goldfish-netdrives.service"
     sleep 6
     # For the website: the window before anything is typed.
     [ "$tag" != schueler ] || site_shot device meine-dateien-anmelden
@@ -203,9 +203,9 @@ gui_first_sign_in() { # USERNAME FIRST NEW TAG
 
 log "S4 check 9: Samba in the Samba project's container"
 # S2 set the device's login to the login screen; the checks below need
-# schule's session on it.
-if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"' | grep -q ."; then
-    log "the device has no session of schule: login back to the default, restart"
+# guest's session on it.
+if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"guest\"' | grep -q ."; then
+    log "the device has no session of guest: login back to the default, restart"
     printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "number": "02"}}' |
         vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/s4-9-login.txt" 2>&1 ||
         fail "the device's login could not be set back (s4-9-login.txt)"
@@ -232,12 +232,12 @@ pinned=$(sed -n 's/^samba=//p' "$here/../../server/containers.lock")
     fail "the container does not run the pinned image ${pinned} (s4-9-samba.txt)"
 [ "$(vm_root server "stat -c '%U %a' /var/lib/goldfish-server/accounts.json /var/lib/goldfish-server/samba/config.json | sort -u")" = "root 600" ] ||
     fail "the account store or the Samba configuration is not root's with mode 0600 (s4-9-samba.txt)"
-vm_root server "runuser -u schule -- cat /var/lib/goldfish-server/accounts.json" > /dev/null 2>&1 && fail "schule can read the account store"
+vm_root server "runuser -u guest -- cat /var/lib/goldfish-server/accounts.json" > /dev/null 2>&1 && fail "guest can read the account store"
 rules445() { vm_root "$1" "firewall-cmd --zone=goldfish --list-rich-rules | grep -c 'port=\"445\"' || true"; }
 [ "$(rules445 server)" = 5 ] || fail "the server does not open 445/tcp for the five private networks ($(rules445 server) rules)"
 [ "$(rules445 device)" = 0 ] || fail "the device (no server role) opens 445/tcp"
 vm_root device "grep -q 'port=\"445\"' /usr/lib/firewalld/zones/goldfish.xml /etc/firewalld/zones/goldfish.xml" && fail "445 is in the zone goldfish of the image"
-pass "Samba runs in the Samba project's container (${pinned##*@}), port 445 open on the server only (5 runtime rules, none on the device, not in the image's zone); accounts.json and the Samba configuration root 0600, not readable by schule"
+pass "Samba runs in the Samba project's container (${pinned##*@}), port 445 open on the server only (5 runtime rules, none on the device, not in the image's zone); accounts.json and the Samba configuration root 0600, not readable by guest"
 
 # --- 10. CSV import -------------------------------------------------------------------------
 
@@ -352,7 +352,7 @@ done
 [ "$(helper "$(jq -nc --arg p "${first[ali.beispiel]}" '{command: "signin", username: "ali.beispiel", password: $p}')" | jq -r .result)" = wrong ] ||
     fail "the first password of ali.beispiel works a second time"
 pass "Schüler:in ali.beispiel: first password in Meine Dateien, asked for a new one (Samba did not know the account before), then own, group (7a, Chor) and school folders mounted; the first password does not work again (meine-dateien-neues-passwort-schueler.png, meine-dateien-angemeldet-schueler.png)"
-as_schule "gdbus call ${nd_bus} --method ${nd_iface}.SignOut" > /dev/null 2>&1 || true
+as_guest "gdbus call ${nd_bus} --method ${nd_iface}.SignOut" > /dev/null 2>&1 || true
 sleep 5
 
 log "S4 check 13: a Lehrer:in signs in through Meine Dateien"
@@ -367,15 +367,15 @@ pass "Lehrer:in dora.lehrbeispiel: first password in Meine Dateien, new password
 # --- 14. Teacher mode -----------------------------------------------------------------------
 
 log "S4 check 14: teacher mode on the device"
-vm_root device "test -f /home/schule/.local/share/applications/io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop" ||
+vm_root device "test -f /home/guest/.local/share/applications/io.github.wi_wissen.GoldfishOS.Server.Teacher.desktop" ||
     fail "the signed-in Lehrer:in has no menu entry of Schulserver (teacher mode)"
 vm_root device "rm -f /run/user/1000/s4-teacher.json"
-vm_root device "systemd-run --quiet --user --machine=schule@.host --collect --unit=goldfish-test-teacher /usr/libexec/goldfish-server/goldfish-server-app --teacher --reset ali.beispiel --report /run/user/1000/s4-teacher.json"
+vm_root device "systemd-run --quiet --user --machine=guest@.host --collect --unit=goldfish-test-teacher /usr/libexec/goldfish-server/goldfish-server-app --teacher --reset ali.beispiel --report /run/user/1000/s4-teacher.json"
 for _ in $(seq 30); do vm_root device "test -s /run/user/1000/s4-teacher.json" && break; sleep 2; done
 sleep 3
 shot app-lehrermodus.png
 teacher=$(vm_root device "cat /run/user/1000/s4-teacher.json; rm -f /run/user/1000/s4-teacher.json" 2> /dev/null || true)
-vm_root device "systemctl --user --machine=schule@.host stop goldfish-test-teacher" > /dev/null 2>&1 || true
+vm_root device "systemctl --user --machine=guest@.host stop goldfish-test-teacher" > /dev/null 2>&1 || true
 reset_pw=$(jq -r '.reset.password // empty' <<< "$teacher")
 [ -n "$reset_pw" ] && keep_noun "$reset_pw"
 jq 'del(.reset.password)' <<< "$teacher" > "$artifacts/s4-14-teacher.json" 2> /dev/null || true
@@ -386,7 +386,7 @@ vm_root server "cat /var/lib/goldfish-server/audit.log" > "$artifacts/s4-14-audi
 grep -q "password reset by dora.lehrbeispiel (Lehrer:in, device r12-02) for ali.beispiel" "$artifacts/s4-14-audit.log" ||
     fail "the reset by the Lehrer:in is not in the log (s4-14-audit.log)"
 [ "$(vm_root device "stat -c '%U %a' /run/goldfish/server-session.json")" = "root 600" ] || fail "the device keeps the session not root only"
-vm_root device "runuser -u schule -- cat /run/goldfish/server-session.json" > /dev/null 2>&1 && fail "schule can read the session at the server"
+vm_root device "runuser -u guest -- cat /run/goldfish/server-session.json" > /dev/null 2>&1 && fail "guest can read the session at the server"
 emil=$(account_id emil.testlehrer)
 refused=()
 for call in "/v1/teacher/reset {\"account\": \"${emil}\"}" "/v1/teacher/delete {\"account\": \"$(account_id bea.muster)\"}" \
@@ -416,7 +416,7 @@ if xy=$(python3 "$here/netdrives-tool.py" dot "$artifacts/s4-indicator.png" gree
     click_text Passwort meine-dateien-menu-2.png 0 0 1920 1040 || fail "the menu next to the clock has no 'Passwort ändern' (meine-dateien-menu.png)"
 else
     echo "no green dot read on s4-indicator.png; opening the window through D-Bus"
-    as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ChangePassword" > /dev/null
+    as_guest "gdbus call ${nd_bus} --method ${nd_iface}.ChangePassword" > /dev/null
 fi
 sleep 4
 shot meine-dateien-passwort-aendern.png
@@ -531,7 +531,7 @@ for _ in $(seq 30); do [ "$(admin '{"command": "status"}' | jq -r .read_only)" =
 [ "$(admin '{"command": "status"}' | jq -r .read_only)" = true ] || fail "the server did not notice that less than 5 GiB are free"
 smb_writes ali.beispiel "$own_ali2" ali.beispiel && fail "below the limit a new connection can still write"
 mount_uri=$(nd_mounts | grep -o 'smb://[^ ]*/dora.lehrbeispiel/\?' | head -n 1)
-as_schule "echo test | gio save '${mount_uri%/}/s4-voll.txt'" > "$artifacts/s4-19-open.txt" 2>&1 &&
+as_guest "echo test | gio save '${mount_uri%/}/s4-voll.txt'" > "$artifacts/s4-19-open.txt" 2>&1 &&
     fail "below the limit the open connection of the device can still write (s4-19-open.txt)"
 server_app speicher app-speicher-voll.png
 server_app_stop
@@ -540,7 +540,7 @@ smb_reads ali.beispiel "$own_ali2" ali.beispiel || fail "below the limit the fol
 vm_root server "rm -f /var/lib/goldfish-s4-filler"
 for _ in $(seq 30); do [ "$(admin '{"command": "status"}' | jq -r .read_only)" = false ] && break; sleep 3; done
 smb_writes ali.beispiel "$own_ali2" ali.beispiel || fail "above the limit the folders are not writable again"
-as_schule "echo test | gio save '${mount_uri%/}/s4-wieder.txt'" > "$artifacts/s4-19-open-again.txt" 2>&1 ||
+as_guest "echo test | gio save '${mount_uri%/}/s4-wieder.txt'" > "$artifacts/s4-19-open-again.txt" 2>&1 ||
     fail "above the limit the open connection of the device cannot write again (s4-19-open-again.txt)"
 pass "below 5 GiB free all shares are read-only, also for the open connection of the device, and the app says so (app-speicher-voll.png); with space again writable"
 

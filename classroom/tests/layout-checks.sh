@@ -45,8 +45,8 @@ lcheck cols "l['cols'] == 4 and o[:8] == ['r204-07', $E, $E, $E, $E, $E, 'r204-0
 lcheck finished "l['gaps'] == [[False, False, False]] and not l['arranging'] and not l['bar'] and l['cols'] == 4 and o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05'] and p['stored'] == {'cols': 4, 'cells': {'r204-07': [0, 0], 'r204-09': [2, 1], 'r204-05': [3, 1]}}" \
     "\"Fertig\": the overview keeps the arrangement with its aisles; empty places are inert (no pointer, no focus, insensitive)"
 [ "$layouts_mode" = "root 600" ] && [ "$(stat -c '%U %a' /var/lib/goldfish-classroom)" = "root 700" ] &&
-    ! runuser -u schule -- cat /var/lib/goldfish-classroom/layouts.json > /dev/null 2>&1 &&
-    pass "seating plan: kept in /var/lib/goldfish-classroom/layouts.json (root, 0600; schule cannot read it)" ||
+    ! runuser -u guest -- cat /var/lib/goldfish-classroom/layouts.json > /dev/null 2>&1 &&
+    pass "seating plan: kept in /var/lib/goldfish-classroom/layouts.json (root, 0600; guest cannot read it)" ||
     fail "seating plan: layouts.json: $layouts_mode, $(stat -c '%U %a' /var/lib/goldfish-classroom 2>&1)"
 lcheck restored "o == ['r204-07', $E, $E, $E, $E, $E, 'r204-09', 'r204-05']" \
     "after a restart of the app the arrangement is back"

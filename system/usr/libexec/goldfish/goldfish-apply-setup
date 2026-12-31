@@ -153,10 +153,10 @@ FIREFOX_BASE_POLICY = "/usr/share/goldfish/firefox/policies.json"
 FIREFOX_POLICY = ("/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/"
                   f"{os.uname().machine}/stable/policies/policies.json")
 # The dconf database with the pointer speeds of desktop.json; the profile of
-# schule (/etc/dconf/profile/schule) reads it before the image's databases.
+# guest (/etc/dconf/profile/guest) reads it before the image's databases.
 POINTER_DB = "/etc/dconf/db/goldfish-device"
-# The dconf database with the desktop layout of desktop.json; schule's
-# profile reads it after the locking database "schule".
+# The dconf database with the desktop layout of desktop.json; guest's
+# profile reads it after the locking database "guest".
 LAYOUT_DB = "/etc/dconf/db/goldfish-layout"
 # Read by the boot menu (GRUB); see set_boot_menu_password.
 GRUB_USER_CFG = "/boot/grub2/user.cfg"
@@ -275,7 +275,7 @@ def write_login_conf():
     except (subprocess.CalledProcessError, FileNotFoundError):
         warn("could not write GDM's runtime configuration; the device keeps the image's login setting.")
         return
-    print("At the start: " + ("the login screen" if login == "screen" else "automatic login of schule"))
+    print("At the start: " + ("the login screen" if login == "screen" else "automatic login of guest"))
 
 
 def role_only(stick_device):
@@ -484,7 +484,7 @@ def write_firefox_policy():
 
 def write_pointer_db():
     """The pointer speeds, style and accent colour of desktop.json as the dconf database
-    goldfish-device, which schule's profile reads before the image's
+    goldfish-device, which guest's profile reads before the image's
     defaults (TOUCHPAD_SPEED and MOUSE_SPEED in school.env). Defaults only,
     not locked. Always written, empty without speeds, so that dconf finds
     the database the profile names. Takes effect at the next login."""

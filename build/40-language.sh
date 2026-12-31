@@ -99,7 +99,7 @@ dnf5 install -y "${packages[@]}"
 # <lang>@goldfish whose catalogs hold only this label, for Files (nautilus,
 # also the file dialog of the desktop portal) and GTK's file chooser (gtk40,
 # gtk30); /etc/profile.d/goldfish-home-label.sh puts it first in LANGUAGE for
-# schule, and gettext takes every other message from the normal catalogs.
+# guest, and gettext takes every other message from the normal catalogs.
 # Each catalog is checked with glibc's gettext: the label comes from the
 # variant, another message of the same domain still from the language.
 for index in "${!langs[@]}"; do

@@ -5,7 +5,7 @@ Firefox. Needs root and a mount namespace of its own:
 
     unshare --mount python3 classroom/tests/webfilter-test.py [ACCOUNT]
 
-ACCOUNT (default: schule, made if it is missing) must not run anything that
+ACCOUNT (default: guest, made if it is missing) must not run anything that
 may not be ended. Prints one line per check; the exit status says whether all
 are right."""
 
@@ -22,7 +22,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."), 
 import goldfish_classroom_webfilter as settings  # noqa: E402
 import goldfish_classroom_webfilter_pupil as pupil  # noqa: E402
 
-USER = sys.argv[1] if len(sys.argv) > 1 else "schule"
+USER = sys.argv[1] if len(sys.argv) > 1 else "guest"
 STATE = "/run/goldfish-webfilter-test/webfilter.json"
 ADDRESS = ("127.0.0.1", 911)   # not the port of a daemon that runs here
 failed = 0

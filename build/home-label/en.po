@@ -1,4 +1,4 @@
-# The label of the home folder for the shared account schule, in English:
+# The label of the home folder for the shared account guest, in English:
 # "Local folder" instead of "Home" (see de.po).
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8\n"

@@ -38,8 +38,8 @@ vm_ssh() {
         -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=5 admin@127.0.0.1 "$@"
 }
 vm_root() { printf '%s\n' "$admin_password" | vm_ssh "sudo -S -p '' bash -c $(printf '%q' "$1")"; }
-as_schule() {
-    vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
+as_guest() {
+    vm_root "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 monitor() { echo "$1" | sudo socat - "UNIX-CONNECT:${work}/monitor.sock"; }
 screenshot() {
@@ -113,9 +113,9 @@ wait_for_ssh() { # SECONDS
     done
 }
 wait_for_ssh 600 || die "the VM did not come up"
-for _ in $(seq 60); do vm_ssh pgrep -u schule -x gnome-shell > /dev/null && break; sleep 5; done
+for _ in $(seq 60); do vm_ssh pgrep -u guest -x gnome-shell > /dev/null && break; sleep 5; done
 sleep 30
-as_schule "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
+as_guest "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
 
 
 passes=0 failures=0
@@ -174,7 +174,7 @@ P
 
 vm_ssh test -e /run/goldfish/day.json || true
 vm_root "systemctl is-enabled goldfish-day.timer goldfish-day-sleep.service" || true
-as_schule "gnome-extensions info goldfish-day@wi-wissen.github.io" | tee "$artifacts/extension.txt"
+as_guest "gnome-extensions info goldfish-day@wi-wissen.github.io" | tee "$artifacts/extension.txt"
 grep -q "ACTIVE" "$artifacts/extension.txt" && pass "the extension is active" || fail "the extension is not active"
 sleep 45
 
@@ -182,7 +182,7 @@ log "check 0: switched off (the default)"
 confirm true
 set_clock "2027-01-10 23:59:30"
 use
-as_schule "echo mine > ~/file.txt"
+as_guest "echo mine > ~/file.txt"
 boot=$(boot_id)
 said=$(show)
 [ "$said" = "no restart: not switched on" ] && pass "check 0: off by default" || fail "check 0: $said"
@@ -192,7 +192,7 @@ wait_for_ssh 30 || fail "check 0: the VM did not come back"
 sleep 10
 vm_root "systemctl start goldfish-day.service"
 sleep 5
-if [ "$(boot_id)" = "$boot" ] && ! grep -q "^cover" "$artifacts/0-off.txt" && vm_root "test -e /var/home/schule/file.txt"; then
+if [ "$(boot_id)" = "$boot" ] && ! grep -q "^cover" "$artifacts/0-off.txt" && vm_root "test -e /var/home/guest/file.txt"; then
     pass "check 0: the session goes on over midnight, without the cover"
 else
     fail "check 0: $(tr '\n' ',' < "$artifacts/0-off.txt")"
@@ -205,7 +205,7 @@ vm_root "systemctl start goldfish-day.service; cat /run/goldfish/day.json" | gre
 vm_root "systemd-run --quiet --on-active=2 systemctl reboot"
 sleep 20
 wait_for_ssh 300 || die "check 0: the VM did not come back"
-for _ in $(seq 60); do vm_ssh pgrep -u schule -x gnome-shell > /dev/null && break; sleep 5; done
+for _ in $(seq 60); do vm_ssh pgrep -u guest -x gnome-shell > /dev/null && break; sleep 5; done
 sleep 45
 
 log "check 5: nobody has touched the device"
@@ -218,7 +218,7 @@ said=$(show)
 log "check 1: a moment asleep on the same day"
 set_clock "2027-01-12 10:00:00"
 use
-as_schule "echo mine > ~/file.txt"
+as_guest "echo mine > ~/file.txt"
 boot=$(boot_id)
 sleep_for 1-today 5
 echo "falling asleep: $(look 1-today-asleep 2> /dev/null | tr '\n' ',')"
@@ -270,19 +270,19 @@ else
     vm_root "journalctl -b --no-pager -u goldfish-day.service | tail -n 5; /usr/libexec/goldfish/goldfish-day --show" || true
 fi
 sleep 60
-vm_root "test ! -e /var/home/schule/file.txt" && pass "check 4: the home is new" || fail "check 4: the file of yesterday is still there"
+vm_root "test ! -e /var/home/guest/file.txt" && pass "check 4: the home is new" || fail "check 4: the file of yesterday is still there"
 
 for round in 1 2 3; do
     log "check 2: slept over midnight, round $round of 3"
     # Also used only shortly after the sign-in: 20 to 40 seconds.
-    for _ in $(seq 60); do vm_ssh pgrep -u schule -x gnome-shell > /dev/null && break; sleep 1; done
+    for _ in $(seq 60); do vm_ssh pgrep -u guest -x gnome-shell > /dev/null && break; sleep 1; done
     sleep $((10 + round * 10))
     confirm
     set_clock "2027-01-1$((3 + round)) 23:59:30"
     use
-    as_schule "echo mine > ~/file.txt"
+    as_guest "echo mine > ~/file.txt"
     boot=$(boot_id)
-    echo "the shell has run for $(vm_ssh "ps -o etimes= -p \$(pgrep -o -u schule -x gnome-shell)") s when the device is used"
+    echo "the shell has run for $(vm_ssh "ps -o etimes= -p \$(pgrep -o -u guest -x gnome-shell)") s when the device is used"
     sleep_for "2-midnight$round" 40 25000
     echo "falling asleep: $(look "2-midnight$round-asleep" 2> /dev/null | tr '\n' ',')"
     look "2-midnight$round" | tee "$artifacts/2-midnight$round.txt"
@@ -295,7 +295,7 @@ for round in 1 2 3; do
     fi
     wait_for_ssh 300 || die "check 2: the VM did not come back"
     [ "$(boot_id)" != "$boot" ] && pass "check 2: the device has restarted" || fail "check 2: no restart"
-    vm_root "test ! -e /var/home/schule/file.txt" && pass "check 2: the home is new" || fail "check 2: the file of yesterday is still there"
+    vm_root "test ! -e /var/home/guest/file.txt" && pass "check 2: the home is new" || fail "check 2: the file of yesterday is still there"
 done
 boot=$(boot_id)
 sleep 90

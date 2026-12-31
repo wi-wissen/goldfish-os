@@ -14,7 +14,7 @@ state (GOLDFISH_CLASSROOM_TEST_STATE) with "probe" (what the step measured).
     rejoined   the device "boots" again (new boot ID, port open, resolving
                works, still no new Avahi event); probe: seconds until it was
                back, connected, and locked and blocked again
-    user       schule signed in to "Meine Dateien" as anna (SetUser)
+    user       guest signed in to "Meine Dateien" as anna (SetUser)
     hidden     the window as if minimised; probe: Viewed, Connected, capture
     signhidden a sign raised while hidden: a desktop notification
     shown      back; probe: Viewed, capture
@@ -51,7 +51,7 @@ new_subprocess = Gio.Subprocess.new
 Gio.Subprocess.new = lambda argv, flags: new_subprocess([a for a in argv if a != "pkexec"], flags)
 STATE = os.environ["GOLDFISH_CLASSROOM_TEST_STATE"]
 NAME = "r204-07"
-SCHULE = ["runuser", "-u", "schule", "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"]
+SCHULE = ["runuser", "-u", "guest", "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"]
 BUS = ["io.github.wi_wissen.GoldfishOS.Classroom", "/io/github/wi_wissen/GoldfishOS/Classroom",
        "io.github.wi_wissen.GoldfishOS.Classroom1"]
 DAEMON = "/usr/libexec/goldfish-classroom/goldfish-classroomd"
@@ -86,7 +86,7 @@ def prop(name):
 
 
 def capture_runs():
-    return subprocess.run(["pgrep", "-u", "schule", "-f", "goldfish-classroom-capture"],
+    return subprocess.run(["pgrep", "-u", "guest", "-f", "goldfish-classroom-capture"],
                           capture_output=True).returncode == 0
 
 

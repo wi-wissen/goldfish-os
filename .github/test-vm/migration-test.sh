@@ -23,7 +23,7 @@
 #    stage it, as on a device at a school, and restarts.
 # 3. Checks that nothing the device does changed: the same name, the same
 #    Wi-Fi connection (password, hidden), bookmarks, wallpaper, admin
-#    password and boot menu password, schule logged in; version 1: the
+#    password and boot menu password, guest logged in; version 1: the
 #    settings are now device.json, network.json and desktop.json in
 #    /etc/goldfish/config (device.env kept as device.env.migrated); current
 #    release: /etc/goldfish/config is unchanged. After another restart the
@@ -52,6 +52,9 @@ mkdir -p "$artifacts"
 registry_host=localhost:5000
 registry_guest=10.0.2.2:5000
 repo=goldfish-os
+
+# The shared account: "schule" in images before 2027; the update renames it.
+account=schule
 
 admin_password=$(openssl rand -hex 16)
 echo "::add-mask::${admin_password}"
@@ -96,17 +99,17 @@ screenshot() {
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "loginctl list-sessions --no-legend | awk '\$3 == \"${account}\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh pgrep -u "$account" -x gnome-shell > /dev/null; then
             check_shell_crash
             return 0
         fi
         sleep 5
     done
     screenshot no-desktop.png || true
-    fail "schule did not reach a graphical session within 5 minutes: $(no_desktop_report "" vm_root) (no-desktop.png)"
+    fail "${account} did not reach a graphical session within 5 minutes: $(no_desktop_report "" vm_root) (no-desktop.png)"
 }
 reboot_vm() {
     local old
@@ -260,10 +263,16 @@ vm_ssh systemctl start goldfish-update.service || fail "goldfish-update.service 
 vm_root "journalctl -b --no-pager -o cat -u goldfish-update.service | tail -n 20" | tee "$artifacts/goldfish-update.log"
 staged=$(vm_root "bootc status --format json" | jq -r '.status.staged.image.version // empty')
 [ -n "$staged" ] && [ "$staged" != "$old_version" ] || fail "goldfish-update did not stage the image under test"
+account=guest
 reboot_vm
 new_version=$(version_of)
 [ "$new_version" = "$staged" ] || fail "after the restart ${new_version} runs, not ${staged}"
 log "running ${new_version}"
+[ "$(vm_root "getent -s files passwd | awk -F: '\$3 == 1000 {print \$1 \":\" \$6}'")" = guest:/var/home/guest ] ||
+    fail "the shared account was not renamed to guest (exactly one account with the user ID 1000)"
+vm_root "! getent -s files passwd schule && ! getent -s files group schule && test ! -e /var/home/schule" ||
+    fail "something of the account schule is left after the update"
+pass "the shared account schule is guest after the update, with the same user ID"
 
 # --- 3. Checks ------------------------------------------------------------------------
 
@@ -273,7 +282,7 @@ screenshot after-desktop.png
 after=$(device_state)
 echo "$after" | tee "$artifacts/after-state.txt"
 diff <(echo "$before") <(echo "$after") || fail "the update changed the device's state (before-state.txt, after-state.txt)"
-pass "after the update to ${new_version}: the same name, Wi-Fi connection (file checksum, hidden), bookmarks, wallpaper, boot menu password and admin groups; admin logs in with its password; schule is logged in"
+pass "after the update to ${new_version}: the same name, Wi-Fi connection (file checksum, hidden), bookmarks, wallpaper, boot menu password and admin groups; admin logs in with its password; guest is logged in"
 
 if [ "$from_v1" = yes ]; then
     vm_root "ls -la /etc/goldfish /etc/goldfish/config; cat /etc/goldfish/config/*.json" | tee "$artifacts/after-etc-goldfish.txt"
@@ -307,7 +316,7 @@ else
     pass "the update kept /etc/goldfish/config as it was (no migration), \"Meine Dateien\" accepts its netdrives.json of the previous form, no password in /etc/goldfish (after-etc-goldfish.txt, after-netdrives-check.txt)"
 fi
 
-# Device setup shows the migrated settings (as root on schule's screen).
+# Device setup shows the migrated settings (as root on guest's screen).
 vm_root "loginctl enable-linger root && systemctl start user@0.service" || true
 for page in device network desktop; do
     vm_root "systemd-run --quiet --user --machine=root@.host --unit=goldfish-test-setup-${page} --setenv=WAYLAND_DISPLAY=/run/user/1000/wayland-0 goldfish-device-setup --page ${page}" || true
@@ -330,11 +339,11 @@ pass "at the next boot the migration did not run again and nothing changed"
 
 log "classroom management: off without classroom.json, on after reading the stick"
 classroom_bus=io.github.wi_wissen.GoldfishOS.Classroom
-as_schule() {
-    vm_root "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
+as_guest() {
+    vm_root "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$1")"
 }
 menu_entry() {
-    as_schule "python3 -c 'from gi.repository import Gio; print(any(a.get_id() == \"io.github.wi_wissen.GoldfishOS.Classroom.desktop\" for a in Gio.AppInfo.get_all()))'"
+    as_guest "python3 -c 'from gi.repository import Gio; print(any(a.get_id() == \"io.github.wi_wissen.GoldfishOS.Classroom.desktop\" for a in Gio.AppInfo.get_all()))'"
 }
 classroom_units() {
     vm_root "systemctl is-active goldfish-classroomd.service goldfish-classroom-ssh.socket goldfish-classroom-prepare.service; ss -ltn; ls -la /run/goldfish-classroom /etc/goldfish/classroom 2>&1; busctl status ${classroom_bus} 2>&1 | head -n 3" 2>&1 || true

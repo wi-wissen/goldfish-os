@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VF1e2l3ajHI+j+ywRD3ui8wNWh2dxs/GQ0AvtSKbEO4=' 'sha256-aMZH78jjuacxEEmCTYocUA7GlUdJjblImXXaSrOTnCo=' 'sha256-Za2vnZY6z5mc2VgpZgWxPnQqzsxoSq8OkH0UO48E790='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R59bMDsKDld9VWWsr4qlXkdZGPMGGeFi9HF4Z+X6oHM=' 'sha256-NOvypiMlhuEaHXjPUb+B/Wsevk7l/OQXki/RggMGIdE=' 'sha256-Za2vnZY6z5mc2VgpZgWxPnQqzsxoSq8OkH0UO48E790='; style-src 'sha256-cD2g2RMvz33CIuYBFKqNT1fy32dbrU5n6aYKH+KPRP4=' 'sha256-i5sHZWf/ZU85rkjPGezWKIsntiGkuV5G1YcW6USNY8g='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Configuration editor – Goldfish OS</title>
   <link rel="icon" href="data:,">
@@ -195,6 +195,7 @@ var GoldfishCore = (function () {
   var UPDATE_CHANNELS = ["stable", "testing"];
   var UPDATE_VERSION = /^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$/;
   var LAYOUTS = ["taskbar", "dock"];
+  var ACCOUNT_NAME = /^[^\s:,&\x00-\x1f\x7f-\x9f](?:[^:,&\x00-\x1f\x7f-\x9f]{0,38}[^\s:,&\x00-\x1f\x7f-\x9f])?$/u;
   var STYLES = ["light", "dark"];
   var ACCENTS = ["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"];
   var WALLPAPER_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -928,7 +929,7 @@ var GoldfishCore = (function () {
   }
 
   function checkDesktop(c, obj) {
-    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"]);
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"]);
     if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
       obj.get("bookmarks").forEach(function (mark, index) {
         var path = ["bookmarks", index];
@@ -968,6 +969,11 @@ var GoldfishCore = (function () {
     if (daily !== null && daily !== "on" && daily !== "off") {
       c.add(["daily_restart"], '"daily_restart" is "on" or "off", not "' + daily + '".',
         '"daily_restart" ist "on" oder "off", nicht "' + daily + '".');
+    }
+    var shown = c.text([], obj, "account_name");
+    if (shown !== null && !ACCOUNT_NAME.test(shown)) {
+      c.add(["account_name"], '"account_name" is a name of 1 to 40 characters without : , & and without spaces at the start or end.',
+        '"account_name" ist ein Name aus 1 bis 40 Zeichen ohne : , & und ohne Leerzeichen am Anfang oder Ende.');
     }
     if (obj.has("appearance") && c.isType(["appearance"], obj.get("appearance"), "dict")) {
       var look = obj.get("appearance");
@@ -1284,11 +1290,13 @@ var GoldfishCore = (function () {
     entries.forEach(function (e) { m.set(e[0], e[1]); });
   }
 
-  function newModel(topic) {
+  // LANG ("en" or "de"): the language of the page, for the name of the shared account.
+  function newModel(topic, lang) {
     var m = new Map([["version", VERSION]]);
     if (topic === "device") { m.set("room", ""); m.set("number", ""); }
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
     if (topic === "admin") m.set("password", "");
+    if (topic === "desktop") m.set("account_name", lang === "de" ? "Schule" : "School");
     if (topic === "classroom") m.set("private_key", "");
     if (topic === "server") m.set("key", "");
     if (topic === "netdrives") m.set("services", [newService()]);
@@ -1487,8 +1495,9 @@ var GoldfishEditor = (function () {
       teacherPc: "Teacher PC of the room",
       teacherPcHint: "The app Classroom (Klassenraum) of a teacher PC locks and views the devices of its room without a password; on any other device it asks for the admin password.",
       loginScreen: "Show the login screen at the start",
-      loginScreenHint: "Instead of signing the shared account in automatically. A click on \u201eSchule\u201c signs in without a password; other accounts (admin, accounts a school added) ask for theirs.",
+      loginScreenHint: "Instead of signing the shared account in automatically. A click on its name signs in without a password; other accounts (admin, accounts a school added) ask for theirs.",
       dailyRestart: "Restart for a new day", dailySchool: "As the school says (desktop.json, off without it)", dailyOn: "On", dailyOff: "Off",
+      accountName: "Name of the shared account", accountNameHint: "Shown on the login screen, for example School or Library. Empty: Guest, in the language of the system.",
       schoolDaily: "Restart devices for a new day",
       dailyRestartHint: "A device that was used and stayed on or asleep over night restarts as soon as nobody uses it. Files saved only on the device are gone then.",
       classroomNote: "The school key lets the app Classroom (Klassenraum) view, control, lock and switch the devices of a room. Generate it once and put the same classroom.json on every stick of the school. It holds a secret key: keep the stick in a safe place.",
@@ -1578,8 +1587,9 @@ var GoldfishEditor = (function () {
       teacherPc: "Lehrerrechner des Raums",
       teacherPcHint: "Die App Klassenraum eines Lehrerrechners sperrt und zeigt die Geräte ihres Raums ohne Passwort; auf jedem anderen Gerät fragt sie nach dem Admin-Passwort.",
       loginScreen: "Beim Start den Anmeldebildschirm zeigen",
-      loginScreenHint: "Statt das gemeinsame Konto automatisch anzumelden. Ein Klick auf \u201eSchule\u201c meldet ohne Passwort an; andere Konten (admin, von der Schule angelegte Konten) fragen nach ihrem Passwort.",
+      loginScreenHint: "Statt das gemeinsame Konto automatisch anzumelden. Ein Klick auf seinen Namen meldet ohne Passwort an; andere Konten (admin, von der Schule angelegte Konten) fragen nach ihrem Passwort.",
       dailyRestart: "Für einen neuen Tag neu starten", dailySchool: "Wie die Schule vorgibt (desktop.json, sonst aus)", dailyOn: "Ein", dailyOff: "Aus",
+      accountName: "Name des gemeinsamen Kontos", accountNameHint: "Steht auf dem Anmeldebildschirm, zum Beispiel Schule oder Bibliothek. Leer: Gast, in der Sprache des Systems.",
       schoolDaily: "Geräte für einen neuen Tag neu starten",
       dailyRestartHint: "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.",
       classroomNote: "Mit dem Schulschlüssel zeigt, steuert, sperrt und schaltet die App Klassenraum die Geräte eines Raums. Einmal erzeugen und dieselbe classroom.json auf jeden Stick der Schule legen. Sie enthält einen geheimen Schlüssel: den Stick sicher aufbewahren.",
@@ -1635,7 +1645,7 @@ var GoldfishEditor = (function () {
     device: ["version", "room", "number", "role", "login", "daily_restart", "updates"], classroom: ["version", "private_key"],
     server: ["version", "key", "server"],
     apps: ["version", "apps", "add", "remove"],
-    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"], pointer: ["touchpad_speed", "mouse_speed"],
+    desktop: ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"], pointer: ["touchpad_speed", "mouse_speed"],
     appearance: ["style", "accent", "wallpaper"],
     rooms: ["version", "rooms", "printers", "default_printers"], room: ["name", "printers"],
     service: ["name", "domain", "drives"], drive: ["name", "url", "personal"], netdrives: ["version", "services"]
@@ -2020,7 +2030,8 @@ var GoldfishEditor = (function () {
           field(t("accent"), choose("accent", named(ACCENT_NAMES))),
           field(t("selection"), choose("wallpaper", WALLPAPERS.map(function (w) { return [w[0], w[german() ? 2 : 1]]; })), t("selectionHint"))] });
       }
-      return [el("fieldset", { kids: [el("legend", { text: t("bookmarks") })].concat(marks) }),
+      return [field(t("accountName"), text(topic, m, "account_name", { emptyDeletes: true, order: ORDER.desktop }), t("accountNameHint")),
+        el("fieldset", { kids: [el("legend", { text: t("bookmarks") })].concat(marks) }),
         field(t("wallpaper"), text(topic, m, "wallpaper", { emptyDeletes: true, order: ORDER.desktop }), t("wallpaperHint")),
         el("fieldset", { kids: [el("legend", { text: t("pointer") }), pointerPart] }),
         el("fieldset", { kids: [el("legend", { text: t("layout") }), el("div", { cls: "checks", kids: [
@@ -2207,7 +2218,7 @@ var GoldfishEditor = (function () {
       if (span) span.textContent = " \u2013 " + words[0];
       var data = views[topic], kids;
       if (!rootOk(topic, data)) {
-        kids = [wrongPart(topic, function () { views[topic] = C.newModel(topic); state[topic] = views[topic]; })];
+        kids = [wrongPart(topic, function () { views[topic] = C.newModel(topic, lang); state[topic] = views[topic]; })];
       } else {
         kids = FORMS[topic](topic, data);
       }
@@ -2259,7 +2270,7 @@ var GoldfishEditor = (function () {
           el("div", { cls: "ge-actions", kids: [
             el("button", { type: "button", cls: "primary download", on: { click: function () { downloadOne(topic); } } }),
             el("button", { type: "button", cls: "remove-file", on: { click: function () {
-              state[topic] = null; views[topic] = C.newModel(topic); render(topic);
+              state[topic] = null; views[topic] = C.newModel(topic, lang); render(topic);
             } } }),
             el("span", { cls: "hint why" })] })] });
         if (head) sec.setAttribute("aria-labelledby", head.id);
@@ -2333,13 +2344,13 @@ var GoldfishEditor = (function () {
     }
 
     function startFresh() {
-      topics.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
+      topics.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic, lang); });
       report = [];
       topics.forEach(render);
       renderReport();
     }
 
-    topics.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic); });
+    topics.forEach(function (topic) { state[topic] = null; views[topic] = C.newModel(topic, lang); });
     buildSections();
     topics.forEach(render);
 

@@ -1,7 +1,7 @@
 // Goldfish OS, "My files" (goldfish-netdrives): the indicator in the panel.
 //
 // A view only. goldfish-netdrives owns the bus name below while it runs (in
-// the session of schule, with a valid /etc/goldfish/config/netdrives.json)
+// the session of guest, with a valid /etc/goldfish/config/netdrives.json)
 // and tells this extension what to show, with the texts in the session's
 // language. While the name has no owner, the extension adds nothing to the
 // panel. Signed in: a green dot and the username; a click opens a menu with

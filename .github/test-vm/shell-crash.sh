@@ -24,14 +24,14 @@ shell_crash() {
 }
 
 # In the VM tests (with vm_ssh, vm_root, fail, work and artifacts):
-# fails if schule's GNOME Shell crashed in any boot the journal holds, with
+# fails if guest's GNOME Shell crashed in any boot the journal holds, with
 # the crash and its fatal line; the journal lines go to shell-crash.log.
 # shellcheck disable=SC2154 # work and artifacts are set by the sourcing test
 check_shell_crash() {
     local crash
     vm_root "journalctl --no-pager -o short-monotonic _COMM=gnome-shell + SYSLOG_IDENTIFIER=gnome-shell + SYSLOG_IDENTIFIER=systemd-coredump" \
         > "$work/journal-shell.log" 2>&1 || true
-    if crash=$(shell_crash "$work/journal-shell.log" "$(vm_ssh id -u schule)" "$artifacts/shell-crash.log"); then
+    if crash=$(shell_crash "$work/journal-shell.log" "$(vm_ssh id -u guest)" "$artifacts/shell-crash.log"); then
         fail "${crash} (shell-crash.log)"
     fi
 }

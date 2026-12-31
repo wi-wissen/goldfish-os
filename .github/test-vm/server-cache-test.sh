@@ -120,23 +120,23 @@ wait_for_ssh() {
     tail -n 50 "$artifacts/serial-$1.log" || true
     fail "the $1 VM did not come up over SSH within 10 minutes"
 }
-# Waits for schule's graphical session on a VM. An ordering cycle of the units
+# Waits for guest's graphical session on a VM. An ordering cycle of the units
 # fails at once (check_ordering_cycle); a timeout saves the state of the VM
 # and names the cause as far as the journal shows it (no_desktop_report).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     check_ordering_cycle "$1" vm_root "$1"
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u guest -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
     screenshot "$1" "no-desktop-$1.png" || true
-    fail "schule did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
+    fail "guest did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
@@ -507,11 +507,11 @@ vm_ssh device "test ! -e /var/tmp/goldfish-apps-extra-data" || fail "the extra d
 verify "Flatpak's local extra-data lookaside works in this image (${flatpak_version}) for the system installation as goldfish-apps runs it (root, FLATPAK_USER_DIR=/var/tmp/goldfish-apps-extra-data, flatpak install --system with deploy and apply_extra): \"${lookaside_line}\" ${loaded} times (4b-concat-cache.txt)"
 
 wait_for_desktop device
-vm_root device "systemd-run --quiet --user --machine=schule@.host --collect --unit=goldfish-test-concat --property=KillMode=process flatpak run app.concat.editor"
+vm_root device "systemd-run --quiet --user --machine=guest@.host --collect --unit=goldfish-test-concat --property=KillMode=process flatpak run app.concat.editor"
 sleep 20
-running=$(vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak ps --columns=application" || true)
+running=$(vm_root device "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak ps --columns=application" || true)
 screenshot device concat-from-cache.png
-vm_root device "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak kill app.concat.editor" > /dev/null 2>&1 || true
+vm_root device "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 flatpak kill app.concat.editor" > /dev/null 2>&1 || true
 grep -q '^app.concat.editor$' <<< "$running" || fail "Concat installed through the cache does not start (concat-from-cache.png)"
 pass "with the internet cut ($(cut_count device) packets rejected) goldfish-apps installed Concat through r12-03 completely: remote flatpark added for the cache, ${files} extra data files fetched by the cache from GitHub and served ${served} times, loaded by ${flatpak_version} from its local lookaside, removed afterwards; Concat starts (4b-*, concat-from-cache.png)"
 

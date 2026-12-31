@@ -12,7 +12,7 @@
 # for.
 #
 # The socket file is open to every local account (mode 0666): who may ask is
-# decided for each connection from its peer credentials (schule, members of
+# decided for each connection from its peer credentials (guest, members of
 # wheel and root), and a check started within five minutes after the last
 # one starts nothing.
 [Unit]

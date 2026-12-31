@@ -9,7 +9,7 @@ device with the school server role. The store is goldfish_accounts.Store.
 The persons' API (HTTPS on port 47110, as the rest of the protocol in
 goldfish_server.py): every request carries the paired device's token
 ("Authorization: Bearer"); the device side is goldfish-server-session,
-which keeps the person's session token where the shared account schule
+which keeps the person's session token where the shared account guest
 cannot read it.
 
     POST /v1/account/signin   {"username", "password"}

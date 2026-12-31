@@ -3,7 +3,7 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!-- Lets "Device setup" apply the settings as root after asking for the
      admin password (pkexec). The admin account's answer is remembered for a
-     few minutes (auth_admin_keep); the shared account schule is asked every
+     few minutes (auth_admin_keep); the shared account guest is asked every
      time (09-goldfish-device-setup.rules). -->
 <policyconfig>
   <vendor>Goldfish OS</vendor>

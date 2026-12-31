@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# Goldfish OS: for the shared account schule, Files and the file dialogs
+# Goldfish OS: for the shared account guest, Files and the file dialogs
 # label the home folder "Lokaler Ordner" ("Local folder") instead of
 # "Persönlicher Ordner" ("Home"), to tell it apart from the network drives
 # of "Meine Dateien".
@@ -12,7 +12,7 @@
 # to the session's services (D-Bus and systemd), including Files and the
 # file dialog of the desktop portal. A session in a language without such a
 # variant, and every other account, keep the system's labels.
-if [ "$(id -un 2> /dev/null)" = schule ] && [ -z "${LANGUAGE:-}" ]; then
+if [ "$(id -un 2> /dev/null)" = guest ] && [ -z "${LANGUAGE:-}" ]; then
     goldfish_lang=${LANG%%[_.@]*}
     if [ -n "$goldfish_lang" ] && [ -d "/usr/share/locale/${goldfish_lang}@goldfish" ]; then
         export LANGUAGE="${goldfish_lang}@goldfish:${LANG%%.*}"

@@ -214,7 +214,7 @@ rpm -q udisks2 libblockdev-crypto cryptsetup cryptsetup-libs gvfs nautilus
 
 # config/dconf/<db>.d/ is copied to /etc/dconf/db/<db>.d/: local.d for all
 # accounts (Fedora's dconf profile "user" reads the database "local"),
-# schule.d only for the shared account (its profile /etc/dconf/profile/schule
+# guest.d only for the shared account (its profile /etc/dconf/profile/guest
 # is installed from system/), gdm.d for the login screen.
 dconf_dirs=()
 for dir in /ctx/config/dconf/*.d; do
@@ -310,7 +310,7 @@ dconf update
 for dir in "${dconf_dirs[@]}"; do
     test -s "${dir%.d}"
 done
-test -s /etc/dconf/db/schule
+test -s /etc/dconf/db/guest
 
 # dnf leaves runtime and repository state behind that does not belong in an
 # image; bootc container lint warns about it.

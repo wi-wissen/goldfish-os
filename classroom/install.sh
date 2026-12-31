@@ -150,7 +150,7 @@ print(f"{uuid}: GNOME Shell {shell} supported")
 PY
 
 # Switched on for every account next to the other extensions (the list is
-# locked for schule), in a file of its own read after the others.
+# locked for guest), in a file of its own read after the others.
 python3 - "$uuid" <<'PY'
 import glob, os, sys
 from gi.repository import GLib

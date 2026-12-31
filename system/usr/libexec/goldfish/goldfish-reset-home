@@ -11,7 +11,7 @@
 # goldfish-boot-failure@.service shows a message on the screen.
 set -euo pipefail
 
-user=schule
+user=guest
 home=/var/home/${user}
 template=/usr/share/goldfish/home-template
 
@@ -61,15 +61,15 @@ chmod 0700 "$home"
 restorecon -R "$home"
 
 # 4. Desktop settings that bind only this account: the dconf profile
-#    /etc/dconf/profile/schule adds the database "schule" (no lock screen,
-#    locked settings; from config/dconf/schule.d/) in front of the one all
+#    /etc/dconf/profile/guest adds the database "guest" (no lock screen,
+#    locked settings; from config/dconf/guest.d/) in front of the one all
 #    accounts use. dconf reads /run/dconf/user/<uid> before anything a user
 #    can set (such as DCONF_PROFILE), and /run is root's and new at every
 #    boot, so the account cannot escape it. Other accounts (admin) have no
 #    such file and get the normal profile "user", with GNOME's lock screen.
 install -d -m 0755 /run/dconf /run/dconf/user
-ln -sfn /etc/dconf/profile/schule "/run/dconf/user/${uid}"
-echo "dconf profile for ${user}: /etc/dconf/profile/schule"
+ln -sfn /etc/dconf/profile/guest "/run/dconf/user/${uid}"
+echo "dconf profile for ${user}: /etc/dconf/profile/guest"
 
 # Steps 1 to 4 must succeed, otherwise the account is not logged in. The
 # clean-up below only warns if something goes wrong, so that a small problem
@@ -126,10 +126,17 @@ fi
 # 6. Files that belong to root but hold data of the account.
 # Settings GNOME keeps for each account (language, picture, real name).
 rm -f "/var/lib/AccountsService/users/${user}" "/var/lib/AccountsService/icons/${user}"
-# The real name is kept in /etc/passwd; Settings lets the account change it.
-if [ "$(getent passwd "$user" | cut -d: -f5)" != Schule ]; then
-    if usermod --comment Schule "$user"; then
-        echo "Real name of ${user} restored."
+# The name on the screen: "account_name" of desktop.json, otherwise Gast or
+# Guest (goldfish_config.account_name). It is kept in /etc/passwd; Settings
+# lets the account change it.
+shown_name=$(python3 -I -c '
+import sys
+sys.path.insert(0, "/usr/lib/goldfish")
+import goldfish_config
+print(goldfish_config.account_name())') || { warn "could not read the name of the shared account."; shown_name=Guest; }
+if [ "$(getent passwd "$user" | cut -d: -f5)" != "$shown_name" ]; then
+    if usermod --comment "$shown_name" "$user"; then
+        echo "Real name of ${user} set to ${shown_name}."
     else
         warn "could not restore the real name of ${user}."
     fi
@@ -142,7 +149,7 @@ fi
 # text console and SSH with a password all fail), but unlike "!*" (what
 # systemd-sysusers writes) it does not mark the account as locked.
 # AccountsService reports a field starting with "!" as locked, and the login
-# screen leaves locked accounts out of its list, so "Schule" could not be
+# screen leaves locked accounts out of its list, so the account could not be
 # chosen there after logging out. Clicking it signs in without a password
 # through /etc/security/sepermit.conf (see build/30-system.sh).
 # usermod --password also writes today as the day of the last change; chage
@@ -191,7 +198,7 @@ rm -f /var/log/journal/*/user-"${uid}".journal /var/log/journal/*/user-"${uid}"@
 # Network connections the account created for itself, for example a Wi-Fi
 # network or a phone's hotspot it joined in GNOME. NetworkManager keeps them
 # in /etc, with the account in the "permissions" list of the [connection]
-# section, written as "user:schule:;" (or "user:schule;" by hand). The polkit
+# section, written as "user:guest:;" (or "user:guest;" by hand). The polkit
 # rule (10-goldfish.rules) lets the account create only such connections, so
 # every connection without it in that list was made by root or the admin and
 # stays: the device's own Wi-Fi (goldfish-wifi) and connections the admin

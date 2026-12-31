@@ -62,7 +62,7 @@ On the teacher's device only:
 
 - [ ] *Device setup*, page *Gerät*: switch on **Lehrerrechner**, press **Übernehmen**.
       The message says that it is now the teacher PC.
-- [ ] Sign out of `admin` (or restart); the shared account `schule` signs in. The start
+- [ ] Sign out of `admin` (or restart); the shared account `guest` signs in. The start
       menu has **Klassenraum** (*All apps*).
 
 ## Checklist of every function
@@ -239,7 +239,7 @@ knows it.
 - [ ] Restart a pupil device with all switches off in the app: stick and phone open.
 - [ ] One device only: tile menu, the four check items; the other devices are not
       affected.
-- [ ] On a blocked pupil device, as `schule` in a terminal:
+- [ ] On a blocked pupil device, as `guest` in a terminal:
       `firewall-cmd --policy goldfish-classroom-nointernet --add-disable` is refused
       and the internet stays blocked.
 
@@ -256,7 +256,7 @@ knows it.
 
 ### Who may use it
 
-- [ ] On a **pupil device** (signed in as `schule`) open **Klassenraum**: it asks for
+- [ ] On a **pupil device** (signed in as `guest`) open **Klassenraum**: it asks for
       the **admin password**. *Cancel* gives *Nicht berechtigt*; the right password
       opens the app. Open it again: it asks again.
 - [ ] On the teacher PC switch **Lehrerrechner** off (*Übernehmen*): the app asks for

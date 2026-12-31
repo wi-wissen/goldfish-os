@@ -116,15 +116,15 @@ wait_for_ssh() {
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u guest -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
-    fail "schule did not reach a graphical session on the $1 VM within 5 minutes"
+    fail "guest did not reach a graphical session on the $1 VM within 5 minutes"
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """The network places Files lists in its sidebar (VM test of "My files",
-netdrives-test.sh). Runs as schule in the VM.
+netdrives-test.sh). Runs as guest in the VM.
 
 Applies the rules of Nautilus 51 (src/nautilus-sidebar.c, update_places)
 to what GIO's volume monitor of this process reports: a volume without a

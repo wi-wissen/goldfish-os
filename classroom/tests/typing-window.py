@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""TEST ONLY (container-test.sh): a full-screen window in schule's session
+"""TEST ONLY (container-test.sh): a full-screen window in guest's session
 with a text field that has the keyboard focus. It writes what it holds to
 OUT as JSON whenever something changes: {"text": ..., "clicks": [[x, y], ...]}
 (x, y of left clicks in the window, which covers the screen).

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """TEST ONLY (stage2-checks.sh): runs "Meine Dateien" (a copy of
-netdrives/goldfish-netdrives with its own configuration, PROGRAM) as schule
+netdrives/goldfish-netdrives with its own configuration, PROGRAM) as guest
 and, while the classroom management has locked the drives, tries to sign
 in; prints "refused: <the text the window shows>" once, and whether the
 inputs are off with the reason above them.

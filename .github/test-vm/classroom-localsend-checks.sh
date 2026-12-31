@@ -5,7 +5,7 @@
 # classroom-localsend-test.sh), with its three VMs on one network: the
 # teacher PC r12-01 (exempt: no pupil side runs there) plays the other
 # LocalSend device (localsend-probe.py peer), r12-02 (pupil1) runs LocalSend
-# in schule's session. The app Klassenraum on the teacher PC switches the
+# in guest's session. The app Klassenraum on the teacher PC switches the
 # block for the room.
 #
 #   13a without the block: an announcement of the other device gets an
@@ -39,9 +39,9 @@ for line in open(sys.argv[1]):
         seen.add(kind)
 print(" ".join(sorted(seen)) or "nothing")' "$1" "${ip[pupil1]}"
 }
-ls_running() { as_schule pupil1 "flatpak ps --columns=application" 2> /dev/null | grep -qx "$ls_app"; }
+ls_running() { as_guest pupil1 "flatpak ps --columns=application" 2> /dev/null | grep -qx "$ls_app"; }
 ls_start() {
-    as_schule pupil1 "flatpak kill ${ls_app}" > /dev/null 2>&1 || true
+    as_guest pupil1 "flatpak kill ${ls_app}" > /dev/null 2>&1 || true
     for _ in $(seq 20); do ls_running || break; sleep 1; done
     stop_unit pupil1 goldfish-test-localsend
     in_session pupil1 goldfish-test-localsend flatpak run "$ls_app" --hidden
@@ -181,7 +181,7 @@ answered=$(ls_peer 15 announce 13d-peer.json)
 outgoing=$(ls_outgoing 13d-outgoing.json)
 [[ "$outgoing" == *tcp* && "$outgoing" == *udp* ]] || note "what r12-02 sends to port 53317 does not arrive after the block (${outgoing}, 13d-outgoing.json)"
 stop_unit pupil1 goldfish-test-localsend
-as_schule pupil1 "flatpak kill ${ls_app}" > /dev/null 2>&1 || true
+as_guest pupil1 "flatpak kill ${ls_app}" > /dev/null 2>&1 || true
 if [ "$ok" = yes ]; then
     pass "check 13d: switched off, LocalSend starts again on r12-02, answers the announcement (${answered}) and its API, and reaches the other device (${outgoing})"
 else

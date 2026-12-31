@@ -8,7 +8,7 @@ MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 (needed to read the browser window), and
 with remote.prefs.recommended=false in user.js, so that Marionette does not
 change any preference (by default it would, for example, switch off the
 restoring of tabs after a crash, which is what the test checks). The test
-starts Firefox like that in schule's session; this script runs as root in the
+starts Firefox like that in guest's session; this script runs as root in the
 VM and only talks to it.
 
 Commands (each prints one line of JSON):

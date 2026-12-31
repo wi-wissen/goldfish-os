@@ -72,7 +72,7 @@ export default class GoldfishDayExtension extends Extension {
         this._timeoutId ??= 0;
         this._inhibitor = null;
         this._paintId = this._releaseId = 0;
-        if (GLib.get_user_name() !== 'schule')
+        if (GLib.get_user_name() !== 'guest')
             return;
         this._cancellable = new Gio.Cancellable();
         this._login = LoginManager.getLoginManager();

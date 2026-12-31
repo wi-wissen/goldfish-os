@@ -2,7 +2,7 @@
 """Device setup: shows the configuration package this device uses
 (/etc/goldfish/config/, see goldfish_config.py), one page per topic, and
 changes it. In the admin account it opens at once; in any other account
-(the shared account schule) it first asks for the admin password (pkexec
+(the shared account guest) it first asks for the admin password (pkexec
 goldfish-apply-setup --authorize; 09-goldfish-device-setup.rules) and shows
 nothing before. It reads only world-readable files: no Wi-Fi password, no
 admin password hash, no school key.
@@ -659,12 +659,22 @@ class SetupWindow(Adw.ApplicationWindow):
                                                valign=Gtk.Align.CENTER)
         self.login_screen = Gtk.CheckButton(active=self.device.get("login") == "screen",
                                             group=self.login_automatic, valign=Gtk.Align.CENTER)
-        for button, text in ((self.login_automatic, tr("Sign Schule in automatically", "Schule automatisch anmelden")),
+        for button, text in ((self.login_automatic, tr("Sign {} in automatically", "{} automatisch anmelden").format(
+                                 config.account_name())),
                              (self.login_screen, tr("Show the login screen", "Anmeldebildschirm zeigen"))):
-            row = Adw.ActionRow(title=text, activatable_widget=button)
+            row = Adw.ActionRow(title=text, activatable_widget=button, use_markup=False)
             row.add_prefix(button)
             start.add(row)
         page.add(start)
+
+        # In desktop.json, which the school server hands out.
+        shared = group(title=tr("Shared account", "Gemeinsames Konto"),
+                       description=tr("The name on the login screen, from the next start. Empty: {}.",
+                                      "Der Name auf dem Anmeldebildschirm, ab dem nächsten Start. Leer: {}.").format(
+                                          config.default_account_name()))
+        self.account_name = Adw.EntryRow(title=tr("Name", "Name"), text=self.desktop.get("account_name") or "")
+        shared.add(self.account_name)
+        page.add(shared)
 
         new_day = group(title=tr("New day", "Neuer Tag"))
         default = tr("on", "ein") if config.school_daily_restart() else tr("off", "aus")
@@ -1656,6 +1666,11 @@ class SetupWindow(Adw.ApplicationWindow):
             desktop["bookmarks"] = marks
         else:
             desktop.pop("bookmarks", None)
+        account_name = self.account_name.get_text().strip()
+        if account_name:
+            desktop["account_name"] = account_name
+        else:
+            desktop.pop("account_name", None)
         layout = next(name for name, button in self.layout_buttons.items() if button.get_active())
         if layout != (self.desktop.get("layout") or config.LAYOUTS[0]):
             desktop["layout"] = layout
@@ -1750,8 +1765,8 @@ class SetupWindow(Adw.ApplicationWindow):
                     message += " " + tr("From the next start it shows the login screen.",
                                         "Ab dem nächsten Start zeigt es den Anmeldebildschirm.")
                 elif "the login setting automatic" in notes[0]:
-                    message += " " + tr("From the next start it signs Schule in automatically.",
-                                        "Ab dem nächsten Start meldet es Schule automatisch an.")
+                    message += " " + tr("From the next start it signs {} in automatically.",
+                                        "Ab dem nächsten Start meldet es {} automatisch an.").format(config.account_name())
                 if "the daily restart on" in notes[0]:
                     message += " " + tr("It restarts for a new day.", "Es startet für einen neuen Tag neu.")
                 elif "the daily restart off" in notes[0]:

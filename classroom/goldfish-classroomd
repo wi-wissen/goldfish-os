@@ -35,7 +35,7 @@ Runs as root (goldfish-classroomd.service) on every device with
 - "Bildschirm zeigen", the other direction: a connection "view show" on
   the view socket carries the teacher's screen to this device; see
   goldfish_classroom_show_pupil.py.
-- Runs goldfish-classroom-capture as schule while a controlling device is
+- Runs goldfish-classroom-capture as guest while a controlling device is
   connected or a large view is open, and starts it again if it ends (the
   pupil can end it: it is the pupil's own process).
 
@@ -549,8 +549,8 @@ class Daemon:
             self.broadcast_state()
 
     def session_environment(self):
-        """The environment of a program in schule's graphical session, or None
-        while schule has no session bus."""
+        """The environment of a program in guest's graphical session, or None
+        while guest has no session bus."""
         try:
             user = pwd.getpwnam(gc.SHARED_USER)
         except KeyError:

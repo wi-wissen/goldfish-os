@@ -117,23 +117,23 @@ wait_for_ssh() {
     tail -n 50 "$artifacts/serial-$1.log" || true
     fail "the $1 VM did not come up over SSH within 10 minutes"
 }
-# Waits for schule's graphical session on a VM. An ordering cycle of the units
+# Waits for guest's graphical session on a VM. An ordering cycle of the units
 # fails at once (check_ordering_cycle); a timeout saves the state of the VM
 # and names the cause as far as the journal shows it (no_desktop_report).
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     check_ordering_cycle "$1" vm_root "$1"
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u guest -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
     screenshot "$1" "no-desktop-$1.png" || true
-    fail "schule did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
+    fail "guest did not reach a graphical session on the $1 VM within 5 minutes: $(no_desktop_report "$1" vm_root "$1") (no-desktop-$1.png)"
 }
 screenshot() { # VM FILE
     # Wakes the display first: after a long check the screen is blanked.
@@ -141,7 +141,7 @@ screenshot() { # VM FILE
     sudo chown "$(id -u):$(id -g)" "$artifacts/$2"
     log "screenshot $2"
 }
-# gui VM UNIT COMMAND: runs COMMAND as root on schule's screen.
+# gui VM UNIT COMMAND: runs COMMAND as root on guest's screen.
 gui() {
     vm_root "$1" "loginctl enable-linger root && systemctl start user@0.service" > /dev/null 2>&1 || true
     vm_root "$1" "systemd-run --quiet --user --machine=root@.host --unit=$2 --setenv=WAYLAND_DISPLAY=/run/user/1000/wayland-0 $3"
@@ -377,8 +377,8 @@ read -r slot_left slot_right <<< "$(python3 "$tools/image-tool.py" taskbar-icons
 icon_box() { python3 "$tools/image-tool.py" icon-box "$artifacts/$1" "$slot_left" "$slot_right" || echo none; }
 read -r -a idle <<< "$(icon_box taskbar-files-idle.png)"
 pointer click $(((slot_left + slot_right) / 2)) 1056
-for _ in $(seq 20); do vm_ssh server "pgrep -u schule -x nautilus > /dev/null" && break; sleep 1; done
-vm_ssh server "pgrep -u schule -x nautilus > /dev/null" || fail "the click on the second taskbar icon did not start Files (taskbar-files-idle.png)"
+for _ in $(seq 20); do vm_ssh server "pgrep -u guest -x nautilus > /dev/null" && break; sleep 1; done
+vm_ssh server "pgrep -u guest -x nautilus > /dev/null" || fail "the click on the second taskbar icon did not start Files (taskbar-files-idle.png)"
 pointer move 960 400
 sleep 6
 screenshot server taskbar-files-focused.png
@@ -389,7 +389,7 @@ sleep 10
 screenshot server taskbar-files-running.png
 read -r -a running <<< "$(icon_box taskbar-files-running.png)"
 gui_stop server goldfish-test-taskbar
-vm_root server "pkill -u schule -x nautilus" || true
+vm_root server "pkill -u guest -x nautilus" || true
 sleep 3
 {
     echo "state: left top right bottom, brightness beside the icon, lit pixels in the dot rows"

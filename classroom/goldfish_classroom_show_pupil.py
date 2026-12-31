@@ -7,16 +7,16 @@ its screen and how:
 and opens an SSH connection of its own with the command "view show", which
 carries RFB with the teacher PC as the server (goldfish_classroom_show.py).
 This service hands that connection as a file descriptor to
-goldfish-classroom-viewer, which it starts as schule in schule's session.
+goldfish-classroom-viewer, which it starts as guest in guest's session.
 The viewer listens nowhere and gets no address: without that descriptor it
-shows nothing, so schule can neither start a showing nor reach a teacher
+shows nothing, so guest can neither start a showing nor reach a teacher
 PC's screen; and a connection "view show" is only accepted from the SSH
 sessions' system user, while a controlling device says that it shows.
 
     fullscreen  the property Shown is "fullscreen": the Shell extension puts
                 its cover over everything, as for the lock (all input ends
                 there), with the viewer's picture on it. If the viewer ends
-                (schule can end its own process), the cover stays, and the
+                (guest can end its own process), the cover stays, and the
                 teacher PC connects a new one.
     window      a normal window. If the pupil closes it, the showing is
                 over for this device (Shown is "" again).
@@ -100,7 +100,7 @@ class Shown:
         self.stop_viewer()
         session = self.daemon.session_environment()
         if not session:
-            log("show: schule has no session")
+            log("show: guest has no session")
             sock.close()
             return
         user, env = session

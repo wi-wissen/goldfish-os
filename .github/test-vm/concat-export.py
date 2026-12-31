@@ -3,7 +3,7 @@
 
     concat-export.py INPUT.mp4 OUTPUT.mp4
 
-Runs as schule in the VM. Concat has a built-in MCP server ("concat --mcp
+Runs as guest in the VM. Concat has a built-in MCP server ("concat --mcp
 headless"): JSON-RPC over stdin and stdout, with the same project and export
 code as the window. This script uses it like a person would use the editor:
 new project in ~/Videos, import the video, put it on the timeline, split it
@@ -73,7 +73,7 @@ def clips_on(timeline, track_id):
 
 def main(source, output):
     # Concat writes only below the real path of the home folder
-    # (/var/home/schule; /home is a link to /var/home).
+    # (/var/home/guest; /home is a link to /var/home).
     source, output = os.path.realpath(source), os.path.realpath(output)
     videos = os.path.dirname(output)
     name = os.environ.get("CONCAT_PROJECT", "Concat-Test")

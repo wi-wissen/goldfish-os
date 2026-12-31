@@ -95,7 +95,7 @@ fedora_release=$(sed -n 's|^FROM quay.io/fedora/fedora-silverblue:\([0-9]*\).*|\
 live_release=$(sed -n 's|^FROM quay.io/fedora/fedora:\([0-9]*\)@.*|\1|p' "$repo/installer/Containerfile" | head -n 1)
 if [ "$live_release" != "$fedora_release" ]; then
     echo "installer/Containerfile uses Fedora ${live_release:-?}, the image Fedora ${fedora_release}." >&2
-    echo "Change the FROM line of installer/Containerfile (tag and digest) to Fedora ${fedora_release}." >&2
+    echo "Change the FROM line of installer/Containerfile to Fedora ${fedora_release}." >&2
     exit 1
 fi
 log "building the live system (Fedora ${fedora_release})"

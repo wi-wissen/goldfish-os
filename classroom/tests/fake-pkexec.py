@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """TEST ONLY (container-test.sh, show-checks.sh): stands in for pkexec in the
 test container, which has no polkitd, so that the app Klassenraum can run as
-schule with its root helper as root, as on a teacher PC.
+guest with its root helper as root, as on a teacher PC.
 
     fake-pkexec.py serve           as root: runs what a client asks for, as
                                    root, with PKEXEC_UID of the client

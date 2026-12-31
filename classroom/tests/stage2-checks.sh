@@ -1,6 +1,6 @@
-# shellcheck shell=bash disable=SC2015,SC2086,SC2154 # sourced by in-container.sh: pass, fail, peer, prop, schule, bus, out, src, libexec
+# shellcheck shell=bash disable=SC2015,SC2086,SC2154 # sourced by in-container.sh: pass, fail, peer, prop, guest, bus, out, src, libexec
 # Checks of stage 2 of the classroom management in the container: power,
-# internet block, drive lock, signs ("Melden"), Wake-on-LAN, what schule
+# internet block, drive lock, signs ("Melden"), Wake-on-LAN, what guest
 # cannot do, the pupil's menu and the app Klassenraum. Sourced by
 # in-container.sh after the checks of stage 1; uses stage2-setup.sh's
 # test network (10.77.0.2 local, 198.51.100.2 "internet").
@@ -143,18 +143,18 @@ shell_shows 6 "p['indicator'] is None and [b['text'] for b in p['blocks']] == ['
     pass "not connected, internet still blocked: the icon and the row \"Internet gesperrt\" with the same icon in Quick Settings stay" ||
     fail "the block indicator without a connection: $(cat $shell_probe)"
 
-echo "== what schule cannot do"
-refused=$(schule bash -c "busctl set-property $bus InternetBlocked b false 2>&1; busctl set-property $bus DrivesLocked b true 2>&1
+echo "== what guest cannot do"
+refused=$(guest bash -c "busctl set-property $bus InternetBlocked b false 2>&1; busctl set-property $bus DrivesLocked b true 2>&1
     busctl call $bus Power s poweroff 2>&1; busctl call $bus SetSign s bogus 2>&1
     firewall-cmd --policy $policy --add-disable 2>&1; $libexec/goldfish-classroom-link < /dev/null 2>&1
     python3 $probe socket 2>&1" || true)
-echo "$refused" > "$out/s2-schule.txt"
+echo "$refused" > "$out/s2-guest.txt"
 if [ "$(grep -c "Access denied" <<< "$refused")" -ge 3 ] && grep -q "No sign 'bogus'" <<< "$refused" &&
     grep -q "must run as root" <<< "$refused" && grep -q "socket answer: \(closed\|refused\)" <<< "$refused" &&
     [ "$(runtime_disabled)" = no ] && [ "$(prop DrivesLocked)" = "b false" ]; then
-    pass "schule cannot lift the block (D-Bus, firewall-cmd), lock the drives, call anything but SetSign, use the link or the control socket"
+    pass "guest cannot lift the block (D-Bus, firewall-cmd), lock the drives, call anything but SetSign, use the link or the control socket"
 else
-    fail "schule got further than it may ($out/s2-schule.txt; firewall $(runtime_disabled))"
+    fail "guest got further than it may ($out/s2-guest.txt; firewall $(runtime_disabled))"
 fi
 
 echo "== unblock"
@@ -226,7 +226,7 @@ echo '{"version": 1, "services": [{"name": "Test", "drives": [{"name": "Tausch",
 chmod 0644 "$nd_conf"
 sed "s#^CONFIG = .*#CONFIG = \"$nd_conf\"#" "$src/netdrives/goldfish-netdrives" > /tmp/goldfish-netdrives-test
 chmod 0755 /tmp/goldfish-netdrives-test
-(schule env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals LANG=de_DE.UTF-8 python3 "$src/classroom/tests/netdrives-lock.py" \
+(guest env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals LANG=de_DE.UTF-8 python3 "$src/classroom/tests/netdrives-lock.py" \
     /tmp/goldfish-netdrives-test > "$out/s2-netdrives.txt" 2>&1 &)
 sleep 4
 peer s2-drives-nd 'send:{"cmd":"drives","on":true}' wait:4
@@ -246,7 +246,7 @@ echo "== signs"
 peer s2-signs wait:2 wait:6 'send:{"cmd":"clear-sign"}' wait:2 &
 viewer=$!
 sleep 1.5
-raised=$(schule busctl call $bus SetSign s question 2>&1; sleep 2; schule busctl call $bus SetSign s "done" 2>&1)
+raised=$(guest busctl call $bus SetSign s question 2>&1; sleep 2; guest busctl call $bus SetSign s "done" 2>&1)
 sleep 1
 sign_now=$(prop Sign)
 root_try=$(busctl call $bus SetSign s faster 2>&1 || true)
@@ -266,11 +266,11 @@ echo "raised: $raised; property: $sign_now; root: $root_try; states: $ages" > "$
 if [ -z "$raised" ] && [ "$sign_now" = 's "done"' ] && grep -q "Only the shared account\|Access denied" <<< "$root_try" &&
     [ "$menu_check" = yes ] && grep -q "question:0" <<< "$ages" && grep -q "done:[2-9]" <<< "$ages" &&
     [ "$(last_state s2-signs sign)" = '""' ]; then
-    pass "signs: schule raises and changes a sign (it keeps its age, so its place), the menu checks it, root cannot, the controlling device takes it away ($ages)"
+    pass "signs: guest raises and changes a sign (it keeps its age, so its place), the menu checks it, root cannot, the controlling device takes it away ($ages)"
 else
     fail "signs: $(cat "$out/s2-signs-summary.txt")"
 fi
-no_viewer=$(schule busctl call $bus SetSign s question 2>&1 || true)
+no_viewer=$(guest busctl call $bus SetSign s question 2>&1 || true)
 grep -q "No controlling device" <<< "$no_viewer" && [ "$(prop Sign)" = 's ""' ] &&
     pass "signs: without a connected controlling device a sign is refused" || fail "signs without a viewer: $no_viewer"
 

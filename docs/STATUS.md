@@ -27,6 +27,9 @@ Keep it short and current: update it when a milestone lands or an agreement chan
   default, set for the school on the school server and per device): the device does not go on with the session of an earlier day (README, "The day
   of the session"). Not tested on a real laptop; this must happen before a stable
   release (`docs/SPEC.md`, "At school").
+- Also after v3.0: the shared account is called `guest` (before: `schule`); its name on the
+  screen is `account_name` in `desktop.json`. Installed devices rename it at the first start.
+  Not run in a VM yet.
 - Website: https://goldfish-os.de (GitHub Pages, `site/`).
 
 ## Releases and channels
@@ -109,7 +112,7 @@ versions"). In short:
 - A school server switches devices on and off only inside its own network, never
   remotely. A school's admin may see pupils' files, not teachers'. The school authority
   sees disk usage only, never files.
-- The school key must never be readable by the account `schule`. That a removed disk
+- The school key must never be readable by the account `guest`. That a removed disk
   reveals it is accepted, like the Wi-Fi password; with a TPM, a controlled boot order
   and a kept admin password the system counts as secure. Data on the school server stay
   unencrypted (it stands in a server room).

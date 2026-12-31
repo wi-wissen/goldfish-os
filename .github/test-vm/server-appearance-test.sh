@@ -65,12 +65,12 @@ look_api() { # PATH JSON: straight to the server with the device's token and the
     { printf '%s\n' "$admin_password"; printf '%s\n' "$2"; } |
         vm_ssh device "sudo -S -p '' python3 /root/server-session-probe.py api $1"
 }
-look_schule() { # VM COMMAND as schule in its session
-    vm_root "$1" "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$2")"
+look_guest() { # VM COMMAND as guest in its session
+    vm_root "$1" "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$2")"
 }
-# The four values as schule's session has them now, as one line of JSON.
+# The four values as guest's session has them now, as one line of JSON.
 look_now() { # VM
-    look_schule "$1" "printf '{\"style\": \"%s\", \"accent\": \"%s\", \"mouse_speed\": %s, \"touchpad_speed\": %s, \"wallpaper\": \"%s\"}' \
+    look_guest "$1" "printf '{\"style\": \"%s\", \"accent\": \"%s\", \"mouse_speed\": %s, \"touchpad_speed\": %s, \"wallpaper\": \"%s\"}' \
         \"\$(gsettings get org.gnome.desktop.interface color-scheme | tr -d \"'\")\" \
         \"\$(gsettings get org.gnome.desktop.interface accent-color | tr -d \"'\")\" \
         \"\$(gsettings get org.gnome.desktop.peripherals.mouse speed)\" \
@@ -120,7 +120,7 @@ look_type() { # VM TEXT (German layout: y and z are swapped)
 }
 look_shot() { # VM FILE: a screenshot without the overview
     look_press "$1" shift
-    look_schule "$1" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
+    look_guest "$1" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
     sleep 1
     screenshot "$1" "$2"
 }
@@ -181,10 +181,10 @@ EOF
 }
 look_sign_in() { # VM USERNAME PASSWORD TAG [SERVICE]: through the window of Meine Dateien
     local vm=$1 since journal
-    look_schule "$vm" "gdbus call ${look_bus} --method ${look_iface}.ShowSignIn" > /dev/null 2>&1 || {
-        vm_root "$vm" "systemctl --user --machine=schule@.host restart goldfish-netdrives.service"
+    look_guest "$vm" "gdbus call ${look_bus} --method ${look_iface}.ShowSignIn" > /dev/null 2>&1 || {
+        vm_root "$vm" "systemctl --user --machine=guest@.host restart goldfish-netdrives.service"
         sleep 5
-        look_schule "$vm" "gdbus call ${look_bus} --method ${look_iface}.ShowSignIn" > /dev/null 2>&1 || true
+        look_guest "$vm" "gdbus call ${look_bus} --method ${look_iface}.ShowSignIn" > /dev/null 2>&1 || true
     }
     sleep 6
     if [ -n "${5:-}" ]; then
@@ -217,9 +217,9 @@ look_sign_in() { # VM USERNAME PASSWORD TAG [SERVICE]: through the window of Mei
     sleep 3
 }
 look_sign_out() { # VM
-    look_schule "$1" "gdbus call ${look_bus} --method ${look_iface}.SignOut" > /dev/null
+    look_guest "$1" "gdbus call ${look_bus} --method ${look_iface}.SignOut" > /dev/null
     for _ in $(seq 20); do
-        [ "$(look_schule "$1" "gdbus call ${look_bus} --method ${look_iface}.GetState" | grep -o "'signed-in': <[a-z]*>")" = "'signed-in': <false>" ] && return 0
+        [ "$(look_guest "$1" "gdbus call ${look_bus} --method ${look_iface}.GetState" | grep -o "'signed-in': <[a-z]*>")" = "'signed-in': <false>" ] && return 0
         sleep 2
     done
     fail "the sign-out on $1 did not end"
@@ -248,8 +248,8 @@ look_pair() { # VM: paired with r12-01 by the admin password, unless it is
     fi
     vm_root "$1" "base64 -d > /root/server-session-probe.py <<< $(base64 -w0 "$here/server-session-probe.py")"
 }
-# The device: a session of schule (stage S2 set the login screen).
-if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"schule\"' | grep -q ."; then
+# The device: a session of guest (stage S2 set the login screen).
+if ! vm_ssh device "loginctl list-sessions --no-legend | awk '\$3 == \"guest\"' | grep -q ."; then
     printf '%s\n%s\n' "$admin_password" '{"device": {"version": 1, "room": "r12", "number": "02", "login": "automatic"}}' |
         vm_ssh device "sudo -S -p '' /usr/libexec/goldfish/goldfish-apply-setup -" > "$artifacts/look-0-login.txt" 2>&1 || true
     vm_root device "systemctl reboot" > /dev/null 2>&1 || true
@@ -275,7 +275,7 @@ wait_for_desktop second
 look_pair second
 # Earlier stages may leave a person signed in (S5: tom.fuenf on r12-02).
 for vm in device second; do
-    if look_schule "$vm" "gdbus call ${look_bus} --method ${look_iface}.GetState" 2> /dev/null | grep -q "'signed-in': <true>"; then
+    if look_guest "$vm" "gdbus call ${look_bus} --method ${look_iface}.GetState" 2> /dev/null | grep -q "'signed-in': <true>"; then
         look_sign_out "$vm"
     fi
 done
@@ -363,7 +363,7 @@ xy=$(look_shape look-window.png Akzentfarbe 9 2 24 60) || fail "the accent colou
 look_click device $xy
 look_click_text device Dunkel look-window-2.png || fail "'Dunkel' was not found in the window (look-window-2.png)"
 # The pointer speeds as GNOME Settings sets them: they are the account's too.
-look_schule device "gsettings set org.gnome.desktop.peripherals.mouse speed 0.5; gsettings set org.gnome.desktop.peripherals.touchpad speed -0.4"
+look_guest device "gsettings set org.gnome.desktop.peripherals.mouse speed 0.5; gsettings set org.gnome.desktop.peripherals.touchpad speed -0.4"
 first_id=$(jq -r '.[0].id' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")
 want=$(jq -nc --arg w "$first_id" '{style: "dark", accent: "teal", wallpaper: $w, mouse_speed: 0.5, touchpad_speed: -0.4}')
 for _ in $(seq 20); do
@@ -382,13 +382,13 @@ now=$(look_now device)
 echo "$now" > "$artifacts/look-2-device.json"
 jq -e --arg w "file:///usr/share/backgrounds/goldfish/$(jq -r '.[0].file' <<< "$(vm_ssh device cat /usr/share/backgrounds/goldfish/wallpapers.json)")" \
     '.style == "prefer-dark" and .accent == "teal" and (.mouse_speed * 100 | round) == 50 and (.touchpad_speed * 100 | round) == -40 and .wallpaper == $w' <<< "$now" > /dev/null ||
-    fail "the session of schule does not show the chosen values (look-2-device.json)"
-look_schule device "gsettings set org.gnome.desktop.background picture-uri file:///tmp/x.jpg" > /dev/null 2>&1 || true
-[ "$(look_now device | jq -r .wallpaper)" = "$(jq -r .wallpaper <<< "$now")" ] || fail "schule could change the wallpaper itself"
+    fail "the session of guest does not show the chosen values (look-2-device.json)"
+look_guest device "gsettings set org.gnome.desktop.background picture-uri file:///tmp/x.jpg" > /dev/null 2>&1 || true
+[ "$(look_now device | jq -r .wallpaper)" = "$(jq -r .wallpaper <<< "$now")" ] || fail "guest could change the wallpaper itself"
 sleep 2
 look_shot device look-window-dark.png
 site_shot device meine-dateien-darstellung-dunkel
-vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-settings gnome-control-center background"
+vm_root device "systemd-run --quiet --user --machine=guest@.host --unit=look-settings gnome-control-center background"
 sleep 8
 look_shot device look-settings-appearance.png
 # The window's own icon: its taskbar slot (the last one, focused in
@@ -410,12 +410,12 @@ sleep 1.5
 echo "screendump ${artifacts}/look-alt-tab.png -f png" | sudo socat - "UNIX-CONNECT:${work}/monitor-device.sock" > /dev/null
 sleep 4
 sudo chown "$(id -u):$(id -g)" "$artifacts/look-alt-tab.png"
-look_schule device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<true>'" > /dev/null 2>&1 || true
+look_guest device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<true>'" > /dev/null 2>&1 || true
 sleep 2
 screenshot device look-overview.png
-look_schule device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
-vm_root device "systemctl --user --machine=schule@.host stop look-settings" > /dev/null 2>&1 || true
-pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are written to .goldfish.json in lena.look's own folder, owned by her account (look-2-stored.json, look-2-owner.txt), not to the server's store; schule still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png); the window has GNOME Settings' icon in the taskbar (look-2-icon.txt), Alt+Tab (look-alt-tab.png) and the overview (look-overview.png)"
+look_guest device "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
+vm_root device "systemctl --user --machine=guest@.host stop look-settings" > /dev/null 2>&1 || true
+pass "wallpaper ${first_id}, accent colour teal and the dark style chosen in the window, the pointer speeds set in GNOME Settings' way: all apply at once in the session (look-2-device.json, look-window-dark.png) and are written to .goldfish.json in lena.look's own folder, owned by her account (look-2-stored.json, look-2-owner.txt), not to the server's store; guest still cannot set a wallpaper itself; GNOME Settings' Appearance (look-settings-appearance.png); the window has GNOME Settings' icon in the taskbar (look-2-icon.txt), Alt+Tab (look-alt-tab.png) and the overview (look-overview.png)"
 
 # --- 3. Abmelden -------------------------------------------------------------------------------
 
@@ -470,10 +470,10 @@ for case in path url types large json link; do
     now=$(look_now device)
     echo "${case}: ${now}" >> "$artifacts/look-5-hostile.txt"
     [ "$(jq -S -c . <<< "$now")" = "$(jq -S -c . <<< "$defaults_device")" ] ||
-        fail "the hostile file (${case}) changed the session of schule (look-5-hostile.txt)"
+        fail "the hostile file (${case}) changed the session of guest (look-5-hostile.txt)"
     vm_root device "grep -q picture-uri /run/goldfish/dconf/goldfish-account.d/50-account" &&
         fail "the hostile file (${case}) set a wallpaper"
-    look_schule device "gdbus call ${look_bus} --method ${look_iface}.GetState" | grep -q "'appearance-label': <'Darstellung'>" ||
+    look_guest device "gdbus call ${look_bus} --method ${look_iface}.GetState" | grep -q "'appearance-label': <'Darstellung'>" ||
         fail "with the hostile file (${case}) the menu offers no Darstellung"
     look_sign_out device
     [ "$(vm_root server "sha256sum < $(look_file lena.look) 2> /dev/null; readlink $(look_file lena.look) || true")" = "$before" ] ||
@@ -491,12 +491,12 @@ free=$(vm_ssh server "df -B1 --output=avail /var/srv/goldfish | tail -n 1")
 vm_root server "fallocate -l $((free - 4 * 1024 ** 3)) /var/lib/goldfish-look-filler"
 for _ in $(seq 30); do [ "$(look_admin server '{"command": "status"}' | jq -r .read_only)" = true ] && break; sleep 3; done
 [ "$(look_admin server '{"command": "status"}' | jq -r .read_only)" = true ] || fail "the server did not notice that less than 5 GiB are free"
-look_schule device "gsettings set org.gnome.desktop.interface accent-color red"
+look_guest device "gsettings set org.gnome.desktop.interface accent-color red"
 sleep 5
 [ "$(look_now device | jq -r .accent)" = red ] || fail "on a read-only share the change does not apply in the session"
 [ "$(look_stored server lena.look | jq -S -c .)" = "$(jq -S -c . <<< "$look_good")" ] ||
     fail "the file changed although the share is read-only"
-look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+look_guest device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
 sleep 4
 look_shot device look-full-window.png
 python3 "$here/netdrives-tool.py" text "$artifacts/look-full-window.png" Akzentfarbe > /dev/null ||
@@ -520,7 +520,7 @@ look_netdrives() { # PERSONAL(true|false): the server's share as a foreign SMB s
     vm_root device "rm -rf /root/look-nd && install -d -m 0700 /root/look-nd && install -m 0600 /tmp/look-netdrives.json /root/look-nd/netdrives.json &&
         rm /tmp/look-netdrives.json && /usr/libexec/goldfish/goldfish-apply-setup --package /root/look-nd netdrives; rm -rf /root/look-nd" >> "$artifacts/look-5c-setup.txt" 2>&1 ||
         fail "netdrives.json with \"personal\": $1 was refused (look-5c-setup.txt)"
-    vm_root device "systemctl --user --machine=schule@.host restart goldfish-netdrives.service"
+    vm_root device "systemctl --user --machine=guest@.host restart goldfish-netdrives.service"
     sleep 5
 }
 vm_root device "rm -rf /root/look-nd-saved && if [ -f /etc/goldfish/config/netdrives.json ]; then install -d -m 0700 /root/look-nd-saved &&
@@ -531,21 +531,21 @@ now=$(look_now device)
 echo "$now" > "$artifacts/look-5c-foreign.json"
 jq -e --argjson g "$look_good" '.accent == $g.accent and .style == "prefer-dark"' <<< "$now" > /dev/null ||
     fail "signed in through the marked drive of netdrives.json, the session does not have lena.look's values (look-5c-foreign.json)"
-look_schule device "gsettings set org.gnome.desktop.interface accent-color pink"
+look_guest device "gsettings set org.gnome.desktop.interface accent-color pink"
 for _ in $(seq 10); do [ "$(look_stored server lena.look | jq -r .accent)" = pink ] && break; sleep 2; done
 [ "$(look_stored server lena.look | jq -r .accent)" = pink ] || fail "a change through the marked drive of netdrives.json is not saved"
 look_sign_out device
 look_put lena.look <<< "$look_good"
 look_netdrives false
 look_sign_in device lena.look "${look_pw[lena]}" lena-unmarked Fremdserver
-look_schule device "gdbus call ${look_bus} --method ${look_iface}.GetState" > "$artifacts/look-5c-unmarked.txt"
+look_guest device "gdbus call ${look_bus} --method ${look_iface}.GetState" > "$artifacts/look-5c-unmarked.txt"
 grep -q "'appearance-label': <''>" "$artifacts/look-5c-unmarked.txt" || fail "without a personal drive the menu offers Darstellung (look-5c-unmarked.txt)"
 [ "$(jq -S -c . <<< "$(look_now device)")" = "$(jq -S -c . <<< "$defaults_device")" ] || fail "without a personal drive the session does not have the device's defaults"
 look_sign_out device
 vm_root device "if [ -f /root/look-nd-saved/netdrives.json ]; then /usr/libexec/goldfish/goldfish-apply-setup --package /root/look-nd-saved netdrives
     else /usr/libexec/goldfish/goldfish-apply-setup --reset netdrives; fi; rm -rf /root/look-nd-saved" >> "$artifacts/look-5c-setup.txt" 2>&1 ||
     fail "netdrives.json could not be put back (look-5c-setup.txt)"
-vm_root device "systemctl --user --machine=schule@.host restart goldfish-netdrives.service"
+vm_root device "systemctl --user --machine=guest@.host restart goldfish-netdrives.service"
 sleep 5
 pass "a drive of netdrives.json marked \"personal\": true (the same share as a foreign SMB service) reads and writes lena.look's .goldfish.json (look-5c-foreign.json); not marked: no Darstellung in the menu and the device's defaults (look-5c-unmarked.txt)"
 
@@ -693,10 +693,10 @@ pass "desktop.json \"appearance\" (dark, green, ${second_id}) came from the scho
 
 # --- 8. Anordnung: the layout of the account, switched live ---------------------------------
 
-# The extensions of the two layouts and their states in schule's session.
+# The extensions of the two layouts and their states in guest's session.
 lay_uuids="dash-to-panel@jderose9.github.com arcmenu@arcmenu.com dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx tiling-assistant@leleat-on-github goldfish-desktop-start@wi-wissen.github.io"
 lay_states() { # VM: "uuid=STATE ..." of the layouts' extensions
-    look_schule "$1" "for u in ${lay_uuids}; do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u 2> /dev/null | sed -n 's/^ *State: //p')\"; done"
+    look_guest "$1" "for u in ${lay_uuids}; do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u 2> /dev/null | sed -n 's/^ *State: //p')\"; done"
 }
 # Fails unless exactly the layout's extensions are on, none is in ERROR, and
 # the layout's settings hold (window buttons, scrolling, tiling popup).
@@ -720,7 +720,7 @@ lay_check() { # VM taskbar|dock WHAT
         state=$(sed -E "s/.*${uuid}=([A-Z_]*).*/\1/" <<< " ${states}")
         [ "$state" != ACTIVE ] && [ "$state" != ACTIVATING ] || fail "$3: ${uuid} is still on in the layout $2 (${states})"
     done
-    settings=$(look_schule "$1" "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.peripherals.mouse natural-scroll; gsettings get org.gnome.shell.extensions.tiling-assistant enable-tiling-popup" | tr '\n' ' ')
+    settings=$(look_guest "$1" "gsettings get org.gnome.desktop.wm.preferences button-layout; gsettings get org.gnome.desktop.peripherals.mouse natural-scroll; gsettings get org.gnome.shell.extensions.tiling-assistant enable-tiling-popup" | tr '\n' ' ')
     [ "$settings" = "${want_settings} " ] || fail "$3: the settings of the layout $2 do not hold (${settings})"
 }
 # Waits for Meine Dateien's journal line about the Nth switch since SINCE.
@@ -770,7 +770,7 @@ EOF
 }
 # GNOME Shell's share of one CPU over 15 s without input, in percent.
 lay_cpu() { # VM
-    vm_root "$1" "pid=\$(pgrep -u schule -x gnome-shell | head -n1); a=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); sleep 15; b=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); echo \$(( (b - a) * 100 / (15 * \$(getconf CLK_TCK)) ))"
+    vm_root "$1" "pid=\$(pgrep -u guest -x gnome-shell | head -n1); a=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); sleep 15; b=\$(awk '{print \$14 + \$15}' /proc/\$pid/stat); echo \$(( (b - a) * 100 / (15 * \$(getconf CLK_TCK)) ))"
 }
 lay_pick() { # SCREENSHOT taskbar|dock WHAT: clicks the layout in the window
     local x y
@@ -789,10 +789,10 @@ lay_wait device "$lay_since" "$lay_count" "sign-in without a layout of her own"
 lay_check device taskbar "sign-in without a layout of her own"
 # Open windows: two of Files, then the window Darstellung on top.
 for n in 1 2; do
-    vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-files-$n nautilus --new-window /var/home/schule" || true
+    vm_root device "systemd-run --quiet --user --machine=guest@.host --unit=look-files-$n nautilus --new-window /var/home/guest" || true
     sleep 3
 done
-look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+look_guest device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
 sleep 5
 look_shot device look-8-window-top.png
 python3 "$here/netdrives-tool.py" text "$artifacts/look-8-window-top.png" Akzentfarbe > /dev/null ||
@@ -858,7 +858,7 @@ for id in $wallpaper_ids; do
 done
 lay_wallpaper_source() { # VM ID: the picture GNOME shows for the school's wallpaper
     local uri
-    uri=$(look_schule "$1" "gsettings get org.gnome.desktop.background picture-uri" | tr -d "'")
+    uri=$(look_guest "$1" "gsettings get org.gnome.desktop.background picture-uri" | tr -d "'")
     vm_root "$1" "base64 -w0 '${uri#file://}'" | base64 -d > "$work/wallpapers/$2.jpg"
 }
 # The middles of the wallpapers in the window (rows of four below 'Hintergrund').
@@ -907,19 +907,19 @@ for cx, cy in centres:
     print(cx, cy)
 EOF
 }
-look_schule device "gsettings set org.gnome.desktop.interface color-scheme prefer-dark"
+look_guest device "gsettings set org.gnome.desktop.interface color-scheme prefer-dark"
 sleep 3
 screenshot device look-8-probe-before.png
 probe_id=$(awk '{print $NF}' <<< "$wallpaper_ids")
 probe_request=$(jq -nc --arg w "$probe_id" '{wallpaper: $w}')
-look_schule device "printf '%s\n' $(printf '%q' "$probe_request") | python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); print(s.makefile().readline())' /run/goldfish-account-db.sock" > "$work/probe-helper.txt" 2>&1 || true
+look_guest device "printf '%s\n' $(printf '%q' "$probe_request") | python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); print(s.makefile().readline())' /run/goldfish-account-db.sock" > "$work/probe-helper.txt" 2>&1 || true
 jq -e '.result == "ok"' "$work/probe-helper.txt" > /dev/null 2>&1 || fail "the root helper goldfish-account-db did not take the wallpaper ${probe_id} ($(cat "$work/probe-helper.txt"))"
 sleep 2
 screenshot device look-8-probe-helper-only.png
 count=$(wc -w <<< "$wallpaper_ids")
 for style in dark light; do
     if [ "$style" = dark ]; then scheme=prefer-dark; else scheme=default; fi
-    look_schule device "gsettings set org.gnome.desktop.interface color-scheme ${scheme}"
+    look_guest device "gsettings set org.gnome.desktop.interface color-scheme ${scheme}"
     look_shot device "look-8-wallpapers-${style}.png"
     thumbs=$(lay_thumbs "look-8-wallpapers-${style}.png" "$count") ||
         fail "the wallpapers were not found in the window (look-8-wallpapers-${style}.png)"
@@ -1007,7 +1007,7 @@ for row, ident in enumerate(ids):
 sheet.save(f"{folder}/look-dock-wallpapers.png")
 EOF
 # Back to her values (dark, her wallpaper, chosen in the window) for the checks after the restore.
-look_schule device "gsettings set org.gnome.desktop.interface color-scheme prefer-dark"
+look_guest device "gsettings set org.gnome.desktop.interface color-scheme prefer-dark"
 look_shot device look-8-wallpapers-back.png
 thumbs=$(lay_thumbs look-8-wallpapers-back.png "$count") || fail "the wallpapers were not found in the window (look-8-wallpapers-back.png)"
 n=$(( $(tr ' ' '\n' <<< "$wallpaper_ids" | grep -n -x "$(jq -r .wallpaper <<< "$want")" | cut -d: -f1) ))
@@ -1036,19 +1036,19 @@ look_sign_out device
 lay_count=$((lay_count + 1))
 lay_wait device "$lay_since" "$lay_count" "second sign-out"
 lay_check device taskbar "second sign-out"
-for n in 1 2; do vm_root device "systemctl --user --machine=schule@.host stop look-files-$n" > /dev/null 2>&1 || true; done
+for n in 1 2; do vm_root device "systemctl --user --machine=guest@.host stop look-files-$n" > /dev/null 2>&1 || true; done
 
 # No crash, no extension in ERROR, no error of the layouts' extensions.
 vm_root device "journalctl --no-pager -o short-monotonic --since=@${lay_since} _COMM=gnome-shell + SYSLOG_IDENTIFIER=gnome-shell + SYSLOG_IDENTIFIER=systemd-coredump" \
     > "$artifacts/look-8-shell.log" 2>&1 || true
-if crash=$(shell_crash "$artifacts/look-8-shell.log" "$(vm_ssh device id -u schule)" "$artifacts/look-8-shell-crash.log"); then
+if crash=$(shell_crash "$artifacts/look-8-shell.log" "$(vm_ssh device id -u guest)" "$artifacts/look-8-shell-crash.log"); then
     fail "${crash} (look-8-shell-crash.log)"
 fi
 grep -a -A 25 "JS ERROR" "$artifacts/look-8-shell.log" > "$artifacts/look-8-js-errors.log" || true
 if grep -a -q -E "extensions/(dash-to-panel|arcmenu|dash-to-dock|tiling-assistant|goldfish-desktop-start)@" "$artifacts/look-8-js-errors.log"; then
     fail "a layout extension threw an error during the switches (look-8-js-errors.log)"
 fi
-all=$(look_schule device "for u in \$(gnome-extensions list --enabled); do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u | sed -n 's/^ *State: //p')\"; done")
+all=$(look_guest device "for u in \$(gnome-extensions list --enabled); do printf '%s=%s ' \$u \"\$(LC_ALL=C.UTF-8 gnome-extensions info \$u | sed -n 's/^ *State: //p')\"; done")
 [[ "$all" != *"=ERROR"* ]] || fail "an extension is in ERROR after the switches (${all})"
 sorted=$(printf '%s\n' "${lay_times[@]}" | sort -n)
 own_sorted=$(printf '%s\n' "${lay_own[@]}" | sort -n)
@@ -1066,11 +1066,11 @@ if site_pictures_wanted; then
         look_sign_in device lena.look "${look_pw[lena]}" "$2"
         if [ "${3:-}" = files ]; then
             for n in 1 2; do
-                vm_root device "systemd-run --quiet --user --machine=schule@.host --unit=look-site-files-$n nautilus --new-window /var/home/schule" || true
+                vm_root device "systemd-run --quiet --user --machine=guest@.host --unit=look-site-files-$n nautilus --new-window /var/home/guest" || true
                 sleep 3
             done
         fi
-        look_schule device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
+        look_guest device "gdbus call ${look_bus} --method ${look_iface}.ShowAppearance" > /dev/null
         sleep 6
         look_press device shift
         sleep 2
@@ -1085,7 +1085,7 @@ if site_pictures_wanted; then
     look_sign_out device
     jq -c '. + {layout: "taskbar"}' <<< "$site_look_saved" | look_put lena.look
     site_look_window darstellung-dateien site-files files
-    for n in 1 2; do vm_root device "systemctl --user --machine=schule@.host stop look-site-files-$n" > /dev/null 2>&1 || true; done
+    for n in 1 2; do vm_root device "systemctl --user --machine=guest@.host stop look-site-files-$n" > /dev/null 2>&1 || true; done
     look_sign_out device
     site_wallpaper device device
     look_put lena.look <<< "$site_look_saved"

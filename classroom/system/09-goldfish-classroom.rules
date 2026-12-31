@@ -1,7 +1,7 @@
 // The room overview ("Klassenraum", action
 // io.github.wi_wissen.GoldfishOS.classroom). Read before 10-goldfish.rules,
 // which denies Goldfish's admin actions to the shared account: the room
-// overview is meant for whoever sits at the device, schule included.
+// overview is meant for whoever sits at the device, guest included.
 //   - teacher PC: goldfish-classroom-prepare writes
 //     /etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules (device.json
 //     "role": "teacher"), read before this file, which lets the local,

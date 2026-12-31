@@ -2,17 +2,17 @@
 """The wallpaper and the desktop layout of the person signed in to Meine
 Dateien ("Darstellung", see /usr/lib/goldfish/goldfish_appearance.py).
 Runs as root, started by systemd for each connection to
-/run/goldfish-account-db.sock (goldfish-account-db.socket, group schule).
+/run/goldfish-account-db.sock (goldfish-account-db.socket, group guest).
 One JSON object per line:
 
     {"wallpaper": "<id of the selection>"}   that picture
     {"wallpaper": null} (or "school", or anything else)   the device's again
     {"command": "layout", "layout": "taskbar" | "dock" | null, "phase": "off" | "on"}
 
-The shared account schule cannot change its wallpaper or layout (locked in
-config/dconf/schule.d/locks/). This writes the dconf system database
-"goldfish-account" that schule's profile reads after the locking database
-"schule" (system/etc/dconf/profile/schule): the file 50-account for the
+The shared account guest cannot change its wallpaper or layout (locked in
+config/dconf/guest.d/locks/). This writes the dconf system database
+"goldfish-account" that guest's profile reads after the locking database
+"guest" (system/etc/dconf/profile/guest): the file 50-account for the
 wallpaper, 60-layout for the layout. It lives in /run (gone at the next
 start; goldfish-reset-home makes it empty at boot). Only an id of the
 image's selection and one of the image's layouts are taken: never a path
@@ -45,7 +45,7 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_appearance as looks  # noqa: E402
 import goldfish_config as config  # noqa: E402
 
-ALLOWED_USERS = ("schule", "root")
+ALLOWED_USERS = ("guest", "root")
 ACCOUNT_DB = "/run/goldfish/dconf/goldfish-account.d"     # /etc/dconf/db/goldfish-account links here
 
 

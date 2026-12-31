@@ -7,7 +7,7 @@
     classroom-probe.py link NAME ADDRESS OUT ACTION...
         in the VM, as root: drives goldfish-classroom-link as the app does
     classroom-probe.py socket
-        in the VM, as schule: sends "lock" to goldfish-classroomd's control
+        in the VM, as guest: sends "lock" to goldfish-classroomd's control
         socket, which serves only the SSH sessions' system user, and prints
         the answer
     classroom-probe.py peer KEY NAME PORT OUT ACTION...

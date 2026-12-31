@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2015,SC2034,SC2154 # sourced by in-container.sh: src, out, failed
 # The large view ("Ansehen") and remote control ("Steuern") of the classroom
 # management: sourced by in-container.sh after the app's checks, with its
-# helpers (pass, fail, schule, prop, peer) and the pupil side running.
+# helpers (pass, fail, guest, prop, peer) and the pupil side running.
 
 echo "== large view: RFB server and client"
 python3 "$src/classroom/tests/rfb-test.py" > "$out/rfb-test.txt" 2>&1 || true
@@ -11,9 +11,9 @@ grep -q "^PASS" "$out/rfb-test.txt" || fail "rfb-test.py did not run ($out/rfb-t
 
 rfbprobe() { python3 "$src/classroom/tests/rfb-probe.py" "$@"; }
 summary() { tail -n 1 "$1" | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["summary"]))'; }
-# A full-screen window with a text field in schule's session (typing-window.py).
+# A full-screen window with a text field in guest's session (typing-window.py).
 typing_window() { # out seconds
-    (schule env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals python3 "$src/classroom/tests/typing-window.py" "$1" "$2" \
+    (guest env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals python3 "$src/classroom/tests/typing-window.py" "$1" "$2" \
         > /dev/null 2>&1 &)
     for _ in $(seq 20); do [ -s "$1" ] && break; sleep 0.5; done
     sleep 1
@@ -21,7 +21,7 @@ typing_window() { # out seconds
 
 # GNOME Shell starts in the overview, where typing goes to its search: one
 # Escape through Mutter's RemoteDesktop (test setup only) leaves it.
-schule python3 - <<'PY'
+guest python3 - <<'PY'
 from gi.repository import Gio, GLib
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 def call(path, iface, method, args=None, reply=None):
@@ -83,7 +83,7 @@ refused=$(rfbprobe command "$out/school_key" r204-07 47100 view admin; rfbprobe 
 echo "$refused" > "$out/view-refused.txt"
 [ "$(grep -c '"exit": 1, "stdout": ""' <<< "$refused")" = 2 ] &&
     pass "SSH commands other than view watch|control are refused" || fail "other SSH commands: $refused"
-schule_view=$(schule python3 -c '
+guest_view=$(guest python3 -c '
 import socket
 s = socket.socket(socket.AF_UNIX)
 try:
@@ -93,13 +93,13 @@ try:
     print("answer:", s.recv(100) or "closed")
 except OSError as error:
     print("refused:", error)' 2>&1)
-capture_pid=$(pgrep -u schule -f goldfish-classroom-capture | head -n 1 || true)
+capture_pid=$(pgrep -u guest -f goldfish-classroom-capture | head -n 1 || true)
 listening=$(ss -lxpn 2>/dev/null | grep -c "pid=${capture_pid:-none}," || true)
 listening_tcp=$(ss -ltpn 2>/dev/null | grep -c "pid=${capture_pid:-none}," || true)
-if grep -q "answer: closed\|refused" <<< "$schule_view" && [ "$listening" = 0 ] && [ "$listening_tcp" = 0 ]; then
-    pass "schule cannot open a large view ($schule_view); the capture agent listens on no socket"
+if grep -q "answer: closed\|refused" <<< "$guest_view" && [ "$listening" = 0 ] && [ "$listening_tcp" = 0 ]; then
+    pass "guest cannot open a large view ($guest_view); the capture agent listens on no socket"
 else
-    fail "schule and the view socket: $schule_view; capture listening: unix $listening tcp $listening_tcp"
+    fail "guest and the view socket: $guest_view; capture listening: unix $listening tcp $listening_tcp"
 fi
 
 # The app Klassenraum (as in-container.sh's app()), with the large view of

@@ -20,7 +20,7 @@
 #
 # The sticks are disk images made here (mkfs.vfat in the VM) and plugged in
 # through QEMU's monitor (usb-storage on the VM's xHCI controller), as the
-# BitLocker stick of check 13. Device setup runs as root on schule's screen
+# BitLocker stick of check 13. Device setup runs as root on guest's screen
 # (show_as_root); GOLDFISH_STICK_REPORT makes it write what the page shows.
 
 st_report=/root/goldfish-stick-report.json

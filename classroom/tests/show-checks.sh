@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2015,SC2034,SC2154 # sourced by in-container.sh: src, out, failed, libexec
 # "Bildschirm zeigen": the teacher's screen on the device. Sourced by
-# in-container.sh with its helpers (pass, fail, schule, prop) and the pupil
+# in-container.sh with its helpers (pass, fail, guest, prop) and the pupil
 # side running. The teacher is a second headless session in the container
 # (user lehrer) whose app Klassenraum runs under another host name; its root
 # helper is started through fake-pkexec.py, as pkexec would on a teacher PC.
@@ -51,17 +51,17 @@ show_is "s['active'] and s['viewers'] == 1 and s['devices']['r204-07']['shown'] 
     fail "full screen: $(cat $show_state | head -c 600) Shown $(prop Shown)"
 
 old=$(prop ShownPid)
-schule pkill -f 'goldfish-classroom-[v]iewer' || true
+guest pkill -f 'goldfish-classroom-[v]iewer' || true
 sleep 1
 kept=$(prop Shown)
 sleep 6
 [ "$kept" = 's "fullscreen"' ] && [ "$(prop ShownPid)" != "u 0" ] && [ "$(prop ShownPid)" != "$old" ] &&
-    pass "the viewer ended by schule in full screen: the cover stays and the teacher PC connects a new viewer" ||
+    pass "the viewer ended by guest in full screen: the cover stays and the teacher PC connects a new viewer" ||
     fail "after the viewer ended: Shown $kept, ShownPid $old -> $(prop ShownPid)"
 
 viewer_rc=0
-schule env WAYLAND_DISPLAY=wayland-0 "$libexec/goldfish-classroom-viewer" fullscreen > /dev/null 2>&1 || viewer_rc=$?
-refused=$(schule python3 -c '
+guest env WAYLAND_DISPLAY=wayland-0 "$libexec/goldfish-classroom-viewer" fullscreen > /dev/null 2>&1 || viewer_rc=$?
+refused=$(guest python3 -c '
 import socket
 answers = []
 for path in ("/run/goldfish-classroom/view.sock", "/run/user/1101/goldfish-classroom-show.sock"):
@@ -75,8 +75,8 @@ for path in ("/run/goldfish-classroom/view.sock", "/run/user/1101/goldfish-class
         answers.append("closed")
 print(*answers)')
 [ "$viewer_rc" = 1 ] && [ "$refused" = "closed closed" ] &&
-    pass "schule cannot start a viewer (exit 1) and gets nothing from the view socket or the sending side" ||
-    fail "schule: viewer exit $viewer_rc, sockets: $refused"
+    pass "guest cannot start a viewer (exit 1) and gets nothing from the view socket or the sending side" ||
+    fail "guest: viewer exit $viewer_rc, sockets: $refused"
 
 peer show-lock wait:1 lock wait:1
 sleep 1
@@ -92,7 +92,7 @@ peer show-unlock wait:1 unlock wait:1
 show_cmd "show window" 8
 show_shot show-window
 window="$(prop Shown)"
-schule pkill -f 'goldfish-classroom-[v]iewer' || true
+guest pkill -f 'goldfish-classroom-[v]iewer' || true
 sleep 4
 # Over for this device only: a device of the room that is not connected now
 # (r204-02) gets the window when it comes, so the showing to the room goes on.

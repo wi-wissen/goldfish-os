@@ -14,7 +14,7 @@
 # run):
 #
 #   r12-01  the teacher PC ("role": "teacher"): the app Klassenraum runs in
-#           schule's session, without a password
+#           guest's session, without a password
 #   r12-02, r12-03  two pupil devices
 #
 # Checks (PASS/FAIL lines; a failed check is recorded and the next one runs):
@@ -27,9 +27,9 @@
 #   2. full screen: both devices show the teacher's screen (read from their
 #      screenshots), keys do nothing there, no new port is open anywhere
 #   3. a change on the teacher's screen arrives on both devices
-#   4. schule on a pupil device cannot start a viewer or open a showing, and
+#   4. guest on a pupil device cannot start a viewer or open a showing, and
 #      on the teacher PC the sending side serves nobody but the root helper
-#   5. the viewer ended by schule in full screen: the cover stays, the picture is back
+#   5. the viewer ended by guest in full screen: the cover stays, the picture is back
 #   6. lock and showing together: the showing is seen, the lock is back afterwards
 #  6b. the five blocks stay in force while the screen is shown and after it
 #   7. Zeigen beenden from the teacher's taskbar: both devices are back on their own screens, nothing keeps running
@@ -97,15 +97,15 @@ vm_ssh() {
 vm_root() {
     printf '%s\n' "$admin_password" | vm_ssh "$1" "sudo -S -p '' bash -c $(printf '%q' "$2")"
 }
-as_schule() { # VM COMMAND-LINE
-    vm_root "$1" "runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$2")"
+as_guest() { # VM COMMAND-LINE
+    vm_root "$1" "runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus bash -c $(printf '%q' "$2")"
 }
 in_session() { # VM UNIT COMMAND...
     local vm=$1 unit=$2
     shift 2
-    vm_root "$vm" "systemd-run --quiet --user --machine=schule@.host --collect --unit=${unit} --property=KillMode=process $*"
+    vm_root "$vm" "systemd-run --quiet --user --machine=guest@.host --collect --unit=${unit} --property=KillMode=process $*"
 }
-stop_unit() { vm_root "$1" "systemctl --user --machine=schule@.host stop $2" > /dev/null 2>&1 || true; }
+stop_unit() { vm_root "$1" "systemctl --user --machine=guest@.host stop $2" > /dev/null 2>&1 || true; }
 wait_for_ssh() {
     local deadline=$((SECONDS + 600))
     while [ $SECONDS -lt $deadline ]; do
@@ -121,15 +121,15 @@ wait_for_ssh() {
 wait_for_desktop() {
     local deadline=$((SECONDS + 300)) session
     while [ $SECONDS -lt $deadline ]; do
-        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"schule\" {print \$1}' | head -n 1" || true)
+        session=$(vm_ssh "$1" "loginctl list-sessions --no-legend | awk '\$3 == \"guest\" {print \$1}' | head -n 1" || true)
         if [ -n "$session" ] &&
             [ "$(vm_ssh "$1" loginctl show-session "$session" --property=Active --value)" = yes ] &&
-            vm_ssh "$1" pgrep -u schule -x gnome-shell > /dev/null; then
+            vm_ssh "$1" pgrep -u guest -x gnome-shell > /dev/null; then
             return 0
         fi
         sleep 5
     done
-    die "schule did not reach a graphical session on the $1 VM within 5 minutes"
+    die "guest did not reach a graphical session on the $1 VM within 5 minutes"
 }
 monitor() { echo "$2" | sudo socat - "UNIX-CONNECT:${work}/monitor-$1.sock" > /dev/null; }
 screenshot() { # VM FILE
@@ -189,7 +189,7 @@ app_restart() { # WIDTHxHEIGHT ARTIFACT
 # One command file, read and removed by the app every half second: a command
 # waits until the app has taken the one before it.
 app_cmd() {
-    as_schule teacher "for _ in \$(seq 50); do [ -e ${state}.cmd ] || break; sleep 0.2; done
+    as_guest teacher "for _ in \$(seq 50); do [ -e ${state}.cmd ] || break; sleep 0.2; done
         [ ! -e ${state}.cmd ] && echo '$*' > ${state}.cmd" || fail "the app did not take the command before '$*'"
 }
 app_state() { # SECONDS CONDITION ARTIFACT (Python, the state is s)
@@ -206,7 +206,7 @@ app_state() { # SECONDS CONDITION ARTIFACT (Python, the state is s)
 teacher_says() {
     local text
     text=$(printf '%s\n' "$@")
-    as_schule teacher "cat > /tmp/show-probe.word << 'WORDS'
+    as_guest teacher "cat > /tmp/show-probe.word << 'WORDS'
 ${text}
 WORDS"
 }
@@ -272,10 +272,10 @@ click_menu() { # BEFORE AFTER PATTERN
     click_at teacher $(((left + right) / 2)) $(((top + bottom) / 2))
 }
 ports() { vm_ssh "$1" "ss -Hltn | awk '{print \$4}' | sort -u | tr '\n' ' '"; }
-overview() { as_schule "$1" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
+overview() { as_guest "$1" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
 
 # true while something in VM's session keeps the screen from going dark (an idle inhibitor).
-awake() { as_schule "$1" "gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.IsInhibited 8" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
+awake() { as_guest "$1" "gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.IsInhibited 8" 2> /dev/null | grep -o -E 'true|false' || echo unknown; }
 
 finish() {
     for vm in "${vms[@]}"; do
@@ -406,7 +406,7 @@ vm_ssh teacher "cat > /tmp/show-probe.py" < "$here/../../classroom/tests/show-pr
 sleep 15
 # GNOME Shell starts in the overview, which hides windows: leave it.
 for vm in "${vms[@]}"; do
-    as_schule "$vm" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
+    as_guest "$vm" "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>'" > /dev/null 2>&1 || true
 done
 
 # --- 1. The app finds the devices ---------------------------------------------------------
@@ -435,7 +435,7 @@ connected="all(s['devices'].get(n, {}).get('connection') == 'connected' for n in
 if app_state 60 "s['ready'] and ${connected} and len(s['devices']) == 2" 1-app.json; then
     menus=$(python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["menus"]; print(m["devices"][8:11], m["tile"][13:16])' "$artifacts/1-app.json")
     if [ "$menus" = "['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden'] ['Bildschirm zeigen', 'Im Fenster zeigen', 'Zeigen beenden']" ]; then
-        pass "check 1: the app on the teacher PC (schule, no password) shows r12-02 and r12-03; the menu Geräte and the tile's menu have Bildschirm zeigen, Im Fenster zeigen, Zeigen beenden"
+        pass "check 1: the app on the teacher PC (guest, no password) shows r12-02 and r12-03; the menu Geräte and the tile's menu have Bildschirm zeigen, Im Fenster zeigen, Zeigen beenden"
     else
         fail "check 1: the menus do not offer the showing: ${menus} (1-app.json)"
     fi
@@ -507,9 +507,9 @@ app_state 10 "s.get('view') is None" 1-view-back.json || true
 sleep 1
 # For the website: signs ("Melden"), on the teacher's tiles and in the
 # pupil's indicator menu; nothing is checked.
-as_schule pupil1 "busctl call ${bus} SetSign s question" > "$artifacts/1-signs-raise.txt" 2>&1 || true
+as_guest pupil1 "busctl call ${bus} SetSign s question" > "$artifacts/1-signs-raise.txt" 2>&1 || true
 sleep 2
-as_schule pupil2 "busctl call ${bus} SetSign s done" >> "$artifacts/1-signs-raise.txt" 2>&1 || true
+as_guest pupil2 "busctl call ${bus} SetSign s done" >> "$artifacts/1-signs-raise.txt" 2>&1 || true
 app_state 20 "s['devices']['r12-02']['sign'] == 'question' and s['devices']['r12-03']['sign'] == 'done'" 1-signs.json || true
 sleep 3
 site_shot teacher classroom-signs
@@ -523,7 +523,7 @@ screenshot pupil1 site-shots/classroom-signs-pupil.png
 monitor pupil1 "sendkey esc"
 site_wallpaper pupil1 device
 for vm in pupil1 pupil2; do
-    as_schule "$vm" "busctl call ${bus} SetSign s ''" >> "$artifacts/1-signs-raise.txt" 2>&1 || true
+    as_guest "$vm" "busctl call ${bus} SetSign s ''" >> "$artifacts/1-signs-raise.txt" 2>&1 || true
 done
 app_state 20 "not s['devices']['r12-02']['sign'] and not s['devices']['r12-03']['sign']" 1-signs-cleared.json || true
 sleep 1
@@ -613,13 +613,13 @@ else
     fail "check 3: ${ok}"
 fi
 
-# --- 4. What schule cannot do -------------------------------------------------------------
+# --- 4. What guest cannot do -------------------------------------------------------------
 
-log "check 4: schule cannot start or reach a showing"
+log "check 4: guest cannot start or reach a showing"
 ok=yes
-viewer_rc=$(as_schule pupil2 "WAYLAND_DISPLAY=wayland-0 /usr/libexec/goldfish-classroom/goldfish-classroom-viewer fullscreen > /dev/null 2>&1; echo \$?" || true)
-[ "$viewer_rc" = 1 ] || ok="schule's own viewer did not end at once (exit ${viewer_rc})"
-# The view socket, where a showing arrives: closed for schule.
+viewer_rc=$(as_guest pupil2 "WAYLAND_DISPLAY=wayland-0 /usr/libexec/goldfish-classroom/goldfish-classroom-viewer fullscreen > /dev/null 2>&1; echo \$?" || true)
+[ "$viewer_rc" = 1 ] || ok="guest's own viewer did not end at once (exit ${viewer_rc})"
+# The view socket, where a showing arrives: closed for guest.
 for vm in pupil2 teacher; do vm_ssh "$vm" "cat > /tmp/socket-probe.py" << 'PY'
 import socket, sys
 s = socket.socket(socket.AF_UNIX)
@@ -633,30 +633,30 @@ except OSError:
     print("closed")
 PY
 done
-refused=$(as_schule pupil2 "python3 /tmp/socket-probe.py /run/goldfish-classroom/view.sock '{\"cmd\": \"view\", \"mode\": \"show\"}'" || true)
-[ "$refused" = closed ] || ok="goldfish-classroomd answered schule on the view socket (${refused})"
+refused=$(as_guest pupil2 "python3 /tmp/socket-probe.py /run/goldfish-classroom/view.sock '{\"cmd\": \"view\", \"mode\": \"show\"}'" || true)
+[ "$refused" = closed ] || ok="goldfish-classroomd answered guest on the view socket (${refused})"
 pid_before=$(prop pupil2 ShownPid)
-# schule cannot read the school key, with which a device connects.
-as_schule pupil2 "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json" > /dev/null 2>&1 && ok="schule can read the school key on a pupil device"
+# guest cannot read the school key, with which a device connects.
+as_guest pupil2 "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json" > /dev/null 2>&1 && ok="guest can read the school key on a pupil device"
 # The teacher PC: the sending side listens on no network port (check 2) and
 # serves only the root helper on its socket.
-served=$(as_schule teacher "python3 /tmp/socket-probe.py /run/user/1000/goldfish-classroom-show.sock" || true)
-[ "$served" = closed ] || ok="the sending side served schule on the teacher PC (${served})"
+served=$(as_guest teacher "python3 /tmp/socket-probe.py /run/user/1000/goldfish-classroom-show.sock" || true)
+[ "$served" = closed ] || ok="the sending side served guest on the teacher PC (${served})"
 # No TCP port of the teacher PC answers a pupil device with RFB.
 rfb=$(vm_ssh pupil2 "for p in \$(seq 5900 5910) 47100; do timeout 2 bash -c \"head -c 4 < /dev/tcp/${ip[teacher]}/\$p\" 2> /dev/null; done" | tr -d '\0' || true)
 [[ "$rfb" != *RFB* ]] || ok="a TCP port of the teacher PC answers with RFB"
-[ "$(prop pupil2 ShownPid)" = "$pid_before" ] || ok="the viewer of pupil2 changed during schule's attempts"
+[ "$(prop pupil2 ShownPid)" = "$pid_before" ] || ok="the viewer of pupil2 changed during guest's attempts"
 if [ "$ok" = yes ]; then
-    pass "check 4: schule on a pupil device: its own viewer ends at once (exit 1), the view socket closes without an answer, the school key is unreadable, no port of the teacher PC answers with RFB; on the teacher PC the sending side's socket gives schule nothing"
+    pass "check 4: guest on a pupil device: its own viewer ends at once (exit 1), the view socket closes without an answer, the school key is unreadable, no port of the teacher PC answers with RFB; on the teacher PC the sending side's socket gives guest nothing"
 else
     fail "check 4: ${ok}"
 fi
 
 # --- 5. The viewer ended by the pupil in full screen --------------------------------------
 
-log "check 5: schule ends the viewer in full screen"
+log "check 5: guest ends the viewer in full screen"
 old=$(prop pupil1 ShownPid)
-as_schule pupil1 "pkill -f 'goldfish-classroom-[v]iewer'" || true
+as_guest pupil1 "pkill -f 'goldfish-classroom-[v]iewer'" || true
 sleep 1
 screenshot pupil1 5-viewer-ended.png
 ok=yes
@@ -670,7 +670,7 @@ done
 { [ "$new" != "u 0" ] && [ "$new" != "$old" ]; } || ok="no new viewer after 20 s (ShownPid ${new})"
 screen_has pupil1 5-viewer-back.png "Seite 57" 20 || ok="the teacher's screen is not back on pupil1 (5-viewer-back.png)"
 if [ "$ok" = yes ]; then
-    pass "check 5: schule ended its viewer in full screen: the cover stayed (Shown fullscreen, 5-viewer-ended.png), the teacher PC connected a new viewer and the picture is back (5-viewer-back.png)"
+    pass "check 5: guest ended its viewer in full screen: the cover stayed (Shown fullscreen, 5-viewer-ended.png), the teacher PC connected a new viewer and the picture is back (5-viewer-back.png)"
 else
     fail "check 5: ${ok}"
 fi
@@ -917,7 +917,7 @@ measure scroll-16 16 30
 sleep 2
 measure scroll-32 32 20
 screenshot teacher 11-scroll.png
-as_schule teacher "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig --method org.freedesktop.DBus.Properties.Get org.gnome.Mutter.DisplayConfig PowerSaveMode; gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-path /org/gnome/Mutter/IdleMonitor/Core --method org.gnome.Mutter.IdleMonitor.GetIdletime" > "$artifacts/11-teacher.txt" 2>&1 || true
+as_guest teacher "gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig --method org.freedesktop.DBus.Properties.Get org.gnome.Mutter.DisplayConfig PowerSaveMode; gdbus call --session --dest org.gnome.Mutter.IdleMonitor --object-path /org/gnome/Mutter/IdleMonitor/Core --method org.gnome.Mutter.IdleMonitor.GetIdletime" > "$artifacts/11-teacher.txt" 2>&1 || true
 stop_unit teacher goldfish-test-scroll
 stop_unit teacher goldfish-test-sender
 read -r _ still_cpu still_rate _ _ still_errors size <<< "$(summary still-16)"

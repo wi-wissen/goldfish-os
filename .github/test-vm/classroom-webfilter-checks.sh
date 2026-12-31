@@ -17,9 +17,9 @@
 wf_app=org.mozilla.firefox
 wf_page=https://chatgpt.com/
 wf_blocked="Blockierte Seite"
-wf_running() { as_schule pupil1 "flatpak ps --columns=application" 2> /dev/null | grep -qx "$wf_app"; }
-# Whether a program of schule's own runs from the home.
-wf_foreign() { as_schule pupil1 "cp -f /usr/bin/true ~/goldfish-test-program && ~/goldfish-test-program && echo runs" 2>&1 | tail -n 1; }
+wf_running() { as_guest pupil1 "flatpak ps --columns=application" 2> /dev/null | grep -qx "$wf_app"; }
+# Whether a program of guest's own runs from the home.
+wf_foreign() { as_guest pupil1 "cp -f /usr/bin/true ~/goldfish-test-program && ~/goldfish-test-program && echo runs" 2>&1 | tail -n 1; }
 wf_shows() { # SECONDS PATTERN ARTIFACT
     local deadline=$((SECONDS + $1))
     while :; do
@@ -107,7 +107,7 @@ fi
 
 # --- 14c: Firefox without the extension
 ok=yes
-as_schule pupil1 "flatpak kill ${wf_app}" > /dev/null 2>&1 || true
+as_guest pupil1 "flatpak kill ${wf_app}" > /dev/null 2>&1 || true
 for _ in $(seq 20); do wf_running || break; sleep 1; done
 stop_unit pupil1 goldfish-test-webfilter
 in_session pupil1 goldfish-test-webfilter flatpak run "$wf_app" --safe-mode
@@ -139,7 +139,7 @@ wf_running || note "Firefox does not run"
 [ "$(wf_foreign)" = runs ] || note "an own program still does not run from the home"
 vm_root pupil1 "journalctl -b --no-pager -o cat -u goldfish-classroomd.service | grep webfilter" > "$artifacts/14-journal.txt" 2>&1 || true
 vm_root pupil1 "ausearch -m avc -ts boot 2> /dev/null | grep -i classroom" > "$artifacts/14-avc.txt" 2>&1 || true
-as_schule pupil1 "flatpak kill ${wf_app}; rm -f ~/goldfish-test-program" > /dev/null 2>&1 || true
+as_guest pupil1 "flatpak kill ${wf_app}; rm -f ~/goldfish-test-program" > /dev/null 2>&1 || true
 stop_unit pupil1 goldfish-test-webfilter
 if [ "$ok" = yes ]; then
     pass "check 14d: switched off, Firefox opens ${wf_page} again and an own program runs"

@@ -2,7 +2,7 @@
 # shellcheck disable=SC2015,SC2086 # "A && pass || fail": pass never fails; $bus is three words
 # Runs inside the container of container-test.sh (as root, privileged, host
 # name r204-07): sets up the classroom management from the repository at
-# /src as the image would, with a headless GNOME Shell session of schule,
+# /src as the image would, with a headless GNOME Shell session of guest,
 # and checks it. No systemd, logind or polkitd here: the units' work is
 # done by hand, logind is python-dbusmock's.
 set -euo pipefail
@@ -16,7 +16,7 @@ teacher_rule=/etc/polkit-1/rules.d/09-goldfish-classroom-teacher.rules
 failed=0
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*"; failed=1; }
-schule() { runuser -u schule -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
+guest() { runuser -u guest -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
 prop() { busctl get-property $bus "$1"; }
 peer() { # output-name actions...
     python3 "$probe" peer "$out/school_key" r204-07 47100 "$out/$1" "${@:2}" > "$out/$1.txt" 2>&1
@@ -46,7 +46,7 @@ gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 # The menu entry: the Shell matches the app's window to it by its app ID.
 install -D -m 0644 "$src/classroom/io.github.wi_wissen.GoldfishOS.Classroom.desktop" \
     /usr/share/applications/io.github.wi_wissen.GoldfishOS.Classroom.desktop
-useradd -u 1000 -m schule
+useradd -u 1000 -m guest
 useradd -r -s /bin/sh -d / goldfish-classroom
 ssh-keygen -A > /dev/null
 # The school's key (made here, for this run only) and this device.
@@ -73,17 +73,17 @@ install -D -m 0755 "$src/netdrives/goldfish-netdrives-volumes" /usr/libexec/gold
 install -D -m 0644 "$src/netdrives/goldfish-netdrives.monitor" /usr/share/gvfs/remote-volume-monitors/goldfish-netdrives.monitor
 install -D -m 0644 "$src/netdrives/org.gtk.vfs.GoldfishNetDrivesVolumeMonitor.service" \
     /usr/share/dbus-1/services/org.gtk.vfs.GoldfishNetDrivesVolumeMonitor.service
-# schule's session: session bus, PipeWire, headless GNOME Shell with the extension.
-install -d -m 0700 -o schule -g schule /run/user/1000
-schule dbus-daemon --session --address=unix:path=/run/user/1000/bus --fork
-(schule pipewire > "$out/pipewire.log" 2>&1 &)
+# guest's session: session bus, PipeWire, headless GNOME Shell with the extension.
+install -d -m 0700 -o guest -g guest /run/user/1000
+guest dbus-daemon --session --address=unix:path=/run/user/1000/bus --fork
+(guest pipewire > "$out/pipewire.log" 2>&1 &)
 sleep 1
-(schule wireplumber > "$out/wireplumber.log" 2>&1 &)
-schule gsettings set org.gnome.shell enabled-extensions "['goldfish-classroom@wi-wissen.github.io', 'goldfish-test-probe@wi-wissen.github.io']"
-schule gsettings set org.gnome.shell disable-user-extensions false
-(schule env LANG=de_DE.UTF-8 gnome-shell --headless --wayland --virtual-monitor 1280x800 > "$out/shell.log" 2>&1 &)
+(guest wireplumber > "$out/wireplumber.log" 2>&1 &)
+guest gsettings set org.gnome.shell enabled-extensions "['goldfish-classroom@wi-wissen.github.io', 'goldfish-test-probe@wi-wissen.github.io']"
+guest gsettings set org.gnome.shell disable-user-extensions false
+(guest env LANG=de_DE.UTF-8 gnome-shell --headless --wayland --virtual-monitor 1280x800 > "$out/shell.log" 2>&1 &)
 for _ in $(seq 40); do
-    schule gdbus introspect --session -d org.gnome.Mutter.ScreenCast -o /org/gnome/Mutter/ScreenCast > /dev/null 2>&1 && break
+    guest gdbus introspect --session -d org.gnome.Mutter.ScreenCast -o /org/gnome/Mutter/ScreenCast > /dev/null 2>&1 && break
     sleep 1
 done
 ($libexec/goldfish-classroomd > "$out/daemon.log" 2>&1 &)
@@ -110,11 +110,11 @@ else
     fail "r204-07 is not announced as expected ($out/discover.txt)"
 fi
 extension_active() {
-    schule env LC_ALL=C.UTF-8 gnome-extensions info goldfish-classroom@wi-wissen.github.io 2>&1 | grep -q "State: ACTIVE"
+    guest env LC_ALL=C.UTF-8 gnome-extensions info goldfish-classroom@wi-wissen.github.io 2>&1 | grep -q "State: ACTIVE"
 }
 for _ in $(seq 10); do extension_active && break; sleep 1; done
 if extension_active; then
-    pass "the extension is active in schule's session"
+    pass "the extension is active in guest's session"
 else
     fail "the extension is not active (see $out/shell.log)"
 fi
@@ -145,7 +145,7 @@ still_from=$(date +%s.%N)
 sleep 10
 change_at=$(date +%s.%N)
 # A change: a window opens for a few seconds.
-schule env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals python3 -c '
+guest env WAYLAND_DISPLAY=wayland-0 GDK_DEBUG=no-portals python3 -c '
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, GLib
@@ -184,15 +184,15 @@ grep -q "Permission denied (publickey)" <<< "$other" && pass "another key: Permi
 python3 "$probe" peer "$out/school_key" r204-02 47100 "$out/wrong-name" wait:2 lock > "$out/wrong-name.txt" 2>&1 || true
 grep -q "not a listed principal" "$out/wrong-name.txt" && [ "$(prop Locked)" = "b false" ] &&
     pass "the school key for another name: r204-07's certificate is refused" || fail "wrong name ($out/wrong-name.txt)"
-refused=$(schule bash -c "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json 2>&1;
+refused=$(guest bash -c "cat /run/goldfish-classroom/key /etc/goldfish/config/classroom.json 2>&1;
     python3 $probe socket 2>&1; busctl set-property $bus Locked b true 2>&1" || true)
-echo "$refused" > "$out/schule.txt"
+echo "$refused" > "$out/guest.txt"
 if [ "$(grep -c "Permission denied" <<< "$refused")" -ge 2 ] && ! grep -q "BEGIN OPENSSH" <<< "$refused" &&
     grep -q "socket answer: \(closed\|refused\)" <<< "$refused" && grep -q "Access denied" <<< "$refused" &&
     [ "$(prop Locked)" = "b false" ]; then
-    pass "schule cannot read the key or classroom.json, gets no answer on the control socket, cannot set Locked"
+    pass "guest cannot read the key or classroom.json, gets no answer on the control socket, cannot set Locked"
 else
-    fail "schule got further than it may ($out/schule.txt)"
+    fail "guest got further than it may ($out/guest.txt)"
 fi
 
 echo "== the app"

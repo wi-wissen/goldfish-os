@@ -146,6 +146,7 @@
           <h2 id="keys-title">Alle Schlüssel</h2>
         </div>
         <dl class="keys" data-file="desktop.json">
+          <div><dt><code>account_name</code> <span class="type">Text</span></dt><dd>Der Name des gemeinsamen Kontos auf dem Anmeldebildschirm, zum Beispiel <code>"Schule"</code> oder <code>"Bibliothek"</code>: 1 bis 40 Zeichen ohne <code>:</code>, <code>,</code> und <code>&amp;</code>. Er gilt ab dem nächsten Start. <span class="default">Voreinstellung: <em>Gast</em>, auf einem System in einer anderen Sprache <em>Guest</em></span></dd></div>
           <div><dt><code>bookmarks</code> <span class="type">Liste von <code>{"title", "url"}</code></span></dt><dd>Lesezeichen in der Firefox-Leiste. <code>url</code> beginnt mit <code>http://</code> oder <code>https://</code>. <span class="default">Voreinstellung: keine</span></dd></div>
           <div><dt><code>wallpaper</code> <span class="type">Text</span></dt><dd>Dateiname eines JPEG- oder PNG-Bildes neben <code>desktop.json</code>, höchstens 20 MB. <span class="default">Voreinstellung: Hintergrundbild des Systems</span></dd></div>
           <div><dt><code>pointer.touchpad_speed</code> <span class="type">Zahl</span></dt><dd>-1.0 (langsam) bis 1.0 (schnell). <span class="default">Voreinstellung: <code>TOUCHPAD_SPEED</code> aus <code>school.env</code></span></dd></div>
@@ -167,6 +168,7 @@
         <p class="note">Auf dem Stick: <code>examples/desktop.json</code></p>
         <pre class="code" data-example="desktop.json">{
   &quot;version&quot;: 1,
+  &quot;account_name&quot;: &quot;School&quot;,
   &quot;bookmarks&quot;: [
     { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de&quot; },
     { &quot;title&quot;: &quot;Timetable&quot;, &quot;url&quot;: &quot;https://example.org/plan&quot; }

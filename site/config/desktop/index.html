@@ -146,6 +146,7 @@
           <h2 id="keys-title">Every key</h2>
         </div>
         <dl class="keys" data-file="desktop.json">
+          <div><dt><code>account_name</code> <span class="type">text</span></dt><dd>The name of the shared account on the login screen, for example <code>"School"</code> or <code>"Library"</code>: 1 to 40 characters without <code>:</code>, <code>,</code> and <code>&amp;</code>. It applies from the next start. <span class="default">Default: <em>Guest</em>, on a German system <em>Gast</em></span></dd></div>
           <div><dt><code>bookmarks</code> <span class="type">list of <code>{"title", "url"}</code></span></dt><dd>Bookmarks in the Firefox toolbar. <code>url</code> starts with <code>http://</code> or <code>https://</code>. <span class="default">Default: none</span></dd></div>
           <div><dt><code>wallpaper</code> <span class="type">text</span></dt><dd>File name of a JPEG or PNG picture next to <code>desktop.json</code>, at most 20 MB. <span class="default">Default: the system's wallpaper</span></dd></div>
           <div><dt><code>pointer.touchpad_speed</code> <span class="type">number</span></dt><dd>-1.0 (slow) to 1.0 (fast). <span class="default">Default: <code>TOUCHPAD_SPEED</code> of <code>school.env</code></span></dd></div>
@@ -167,6 +168,7 @@
         <p class="note">On the stick: <code>examples/desktop.json</code></p>
         <pre class="code" data-example="desktop.json">{
   &quot;version&quot;: 1,
+  &quot;account_name&quot;: &quot;School&quot;,
   &quot;bookmarks&quot;: [
     { &quot;title&quot;: &quot;LernSax&quot;, &quot;url&quot;: &quot;https://www.lernsax.de&quot; },
     { &quot;title&quot;: &quot;Timetable&quot;, &quot;url&quot;: &quot;https://example.org/plan&quot; }

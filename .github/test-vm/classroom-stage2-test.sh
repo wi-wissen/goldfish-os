@@ -8,14 +8,14 @@
 #   check 32h internet block: firewalld's policy in the runtime only; the
 #             internet (IPv4 and IPv6) is rejected, the network of the room
 #             (the controlling device, DNS of the network) still works;
-#             schule cannot lift it; a reload of firewalld does not lift it;
+#             guest cannot lift it; a reload of firewalld does not lift it;
 #             the pupil sees "Internet gesperrt" in Quick Settings
 #   check 32i drive lock: a drive of "Meine Dateien" (Samba of check 30)
-#             mounted as schule is disconnected; the sign-in window says
+#             mounted as guest is disconnected; the sign-in window says
 #             "Die Laufwerke sind gerade gesperrt." (only with section netdrives)
-#   check 32j signs: schule raises a sign, the controlling device gets it;
-#             the user of "Meine Dateien" (SetUser, only schule) too
-#   check 32k restart from the controlling device while a program of schule
+#   check 32j signs: guest raises a sign, the controlling device gets it;
+#             the user of "Meine Dateien" (SetUser, only guest) too
+#   check 32k restart from the controlling device while a program of guest
 #             blocks shutting down (inhibitor): the device restarts at once;
 #             afterwards no block and no lock (runtime only); Wake-on-LAN is
 #             configured for wired connections (NetworkManager); the VM's
@@ -55,9 +55,9 @@ cr_32h() {
     [ "$(vm_root "firewall-cmd --permanent --policy ${cr_policy} --query-disable")" = yes ] ||
         fail "the block is in the permanent configuration"
     [ -z "$(vm_root "ls /etc/firewalld/policies")" ] || fail "/etc/firewalld/policies has files after the block"
-    refused=$(as_schule "firewall-cmd --policy ${cr_policy} --add-disable 2>&1; busctl set-property ${cr_bus} InternetBlocked b false 2>&1" || true)
-    echo "$refused" > "$artifacts/classroom-block-schule.txt"
-    [ "$(vm_root "firewall-cmd --policy ${cr_policy} --query-disable")" = no ] || fail "schule lifted the block (classroom-block-schule.txt)"
+    refused=$(as_guest "firewall-cmd --policy ${cr_policy} --add-disable 2>&1; busctl set-property ${cr_bus} InternetBlocked b false 2>&1" || true)
+    echo "$refused" > "$artifacts/classroom-block-guest.txt"
+    [ "$(vm_root "firewall-cmd --policy ${cr_policy} --query-disable")" = no ] || fail "guest lifted the block (classroom-block-guest.txt)"
     vm_root "firewall-cmd -q --reload"
     sleep 6
     [ "$(vm_root "firewall-cmd --policy ${cr_policy} --query-disable")" = no ] ||
@@ -69,7 +69,7 @@ cr_32h() {
     [ "$(cr_prop InternetBlocked)" = "b false" ] || fail "InternetBlocked is still true after unblocking"
     after=$(cr_curl https://example.org)
     [ "$after" = "$before" ] || fail "after unblocking https://example.org answers ${after}, before it was ${before}"
-    pass "check 32h: block in firewalld's runtime only; internet rejected (IPv4 ${v4}, IPv6 ${v6}), the controlling device's connection and a large view still worked, DNS: ${dns:-none}; schule cannot lift it, a reload does not; \"Internet ist gesperrt\" in the taskbar; unblocked: ${after} (classroom-block*.txt, classroom-blocked-indicator.png)"
+    pass "check 32h: block in firewalld's runtime only; internet rejected (IPv4 ${v4}, IPv6 ${v6}), the controlling device's connection and a large view still worked, DNS: ${dns:-none}; guest cannot lift it, a reload does not; \"Internet ist gesperrt\" in the taskbar; unblocked: ${after} (classroom-block*.txt, classroom-blocked-indicator.png)"
 }
 
 # My files with the test servers of the section netdrives, and without again.
@@ -77,18 +77,18 @@ cr_drives_on() {
     sudo systemctl start smbd
     vm_root "grep -q ' schulserver\$' /etc/hosts || echo '10.0.2.2 schulserver' >> /etc/hosts
         printf '%s\n' '${nd_config}' > /etc/goldfish/config/netdrives.json
-        systemctl --user --machine=schule@.host start goldfish-netdrives.service"
+        systemctl --user --machine=guest@.host start goldfish-netdrives.service"
     for _ in $(seq 20); do
-        vm_root "systemctl --user --machine=schule@.host is-active goldfish-netdrives.service" > /dev/null && return 0
+        vm_root "systemctl --user --machine=guest@.host is-active goldfish-netdrives.service" > /dev/null && return 0
         sleep 1
     done
-    vm_root "systemctl --user --machine=schule@.host status goldfish-netdrives.service" > "$artifacts/classroom-drives-service.txt" 2>&1 || true
+    vm_root "systemctl --user --machine=guest@.host status goldfish-netdrives.service" > "$artifacts/classroom-drives-service.txt" 2>&1 || true
     return 1
 }
 cr_drives_off() {
-    as_schule "gio mount -u smb://schulserver/tausch" > /dev/null 2>&1 || true
+    as_guest "gio mount -u smb://schulserver/tausch" > /dev/null 2>&1 || true
     vm_root "rm -f /etc/goldfish/config/netdrives.json && sed -i '/ schulserver\$/d' /etc/hosts &&
-        systemctl --user --machine=schule@.host stop goldfish-netdrives.service" > /dev/null 2>&1 || true
+        systemctl --user --machine=guest@.host stop goldfish-netdrives.service" > /dev/null 2>&1 || true
     sudo systemctl stop smbd > /dev/null 2>&1 || true
 }
 
@@ -105,8 +105,8 @@ cr_32i() {
     # The section netdrives ended as a device without the file and stopped
     # the Samba server: both come back for this check, and go again after it.
     cr_drives_on || fail "goldfish-netdrives.service did not start for the drive lock (classroom-drives-service.txt)"
-    # A drive mounted by schule as Files would do it (not through the window).
-    as_schule "python3 -I - <<'PY'
+    # A drive mounted by guest as Files would do it (not through the window).
+    as_guest "python3 -I - <<'PY'
 from gi.repository import Gio, GLib
 loop = GLib.MainLoop()
 op = Gio.MountOperation()
@@ -127,7 +127,7 @@ PY" > "$artifacts/classroom-drives-mount.txt" 2>&1 || true
     mounted_before=$(nd_mounts)
     cr_peer classroom-drives wait:2 'send:{"cmd":"drives","on":true}' wait:6
     mounted_locked=$(nd_mounts)
-    as_schule "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 || true
+    as_guest "gdbus call ${nd_bus} --method ${nd_iface}.ShowSignIn" > /dev/null 2>&1 || true
     sleep 3
     screenshot classroom-drives-locked.png
     # Read above the taskbar as well: on the whole screen the nine dots of
@@ -141,11 +141,11 @@ PY" > "$artifacts/classroom-drives-mount.txt" 2>&1 || true
     cr_peer classroom-drives-off wait:2 'send:{"cmd":"drives","on":false}' wait:3
     cr_drives_off
     echo "mounted before: ${mounted_before:-none}; while locked: ${mounted_locked:-none}" | tee "$artifacts/classroom-drives.txt"
-    [ -n "$mounted_before" ] || fail "the test could not mount smb://schulserver/tausch as schule (classroom-drives-mount.txt)"
+    [ -n "$mounted_before" ] || fail "the test could not mount smb://schulserver/tausch as guest (classroom-drives-mount.txt)"
     [ -z "$mounted_locked" ] || fail "the drive is still mounted while locked (classroom-drives.txt)"
     grep -q "gesperrt" <<< "$shown" || fail "the sign-in window does not say that the drives are locked (classroom-drives-locked.png)"
     [ "$(cr_prop DrivesLocked)" = "b false" ] || fail "DrivesLocked is still true after unlocking"
-    pass "check 32i: locked, the drive mounted by schule was disconnected and the sign-in window says \"Die Laufwerke sind gerade gesperrt.\"; unlocked again (classroom-drives.txt, classroom-drives-locked.png)"
+    pass "check 32i: locked, the drive mounted by guest was disconnected and the sign-in window says \"Die Laufwerke sind gerade gesperrt.\"; unlocked again (classroom-drives.txt, classroom-drives-locked.png)"
 }
 
 cr_32j() {
@@ -153,22 +153,22 @@ cr_32j() {
     cr_peer classroom-signs wait:4 wait:4 &
     peer=$!
     sleep 3
-    as_schule "busctl call ${cr_bus} SetSign s question" > "$artifacts/classroom-signs-schule.txt" 2>&1 ||
-        fail "schule could not raise a sign (classroom-signs-schule.txt)"
+    as_guest "busctl call ${cr_bus} SetSign s question" > "$artifacts/classroom-signs-guest.txt" 2>&1 ||
+        fail "guest could not raise a sign (classroom-signs-guest.txt)"
     wait "$peer" || true
     grep -q '"sign": "question"' "$artifacts/classroom-signs.txt" || fail "the controlling device did not get the sign (classroom-signs.txt)"
     sleep 2
     [ "$(cr_prop Sign)" = 's ""' ] || fail "the sign stayed after the controlling device went away"
     # Who is signed in to "Meine Dateien" (netdrives calls SetUser), for
-    # the tile in the teacher's overview; only schule may say it.
-    as_schule "busctl call ${cr_bus} SetUser s anna" > "$artifacts/classroom-user-schule.txt" 2>&1 ||
-        fail "schule could not set the user (classroom-user-schule.txt)"
-    vm_root "busctl call ${cr_bus} SetUser s mallory" >> "$artifacts/classroom-user-schule.txt" 2>&1 &&
-        fail "root (not schule) could set the user"
+    # the tile in the teacher's overview; only guest may say it.
+    as_guest "busctl call ${cr_bus} SetUser s anna" > "$artifacts/classroom-user-guest.txt" 2>&1 ||
+        fail "guest could not set the user (classroom-user-guest.txt)"
+    vm_root "busctl call ${cr_bus} SetUser s mallory" >> "$artifacts/classroom-user-guest.txt" 2>&1 &&
+        fail "root (not guest) could set the user"
     cr_peer classroom-user wait:3 || true
-    as_schule "busctl call ${cr_bus} SetUser s ''" > /dev/null 2>&1 || true
+    as_guest "busctl call ${cr_bus} SetUser s ''" > /dev/null 2>&1 || true
     grep -q '"user": "anna"' "$artifacts/classroom-user.txt" || fail "the controlling device did not get the user (classroom-user.txt)"
-    pass "check 32j: schule raised \"Frage\", the controlling device got it; gone when it disconnected; the user of \"Meine Dateien\" reaches the controlling device, only schule can set it (classroom-signs.txt, classroom-user.txt)"
+    pass "check 32j: guest raised \"Frage\", the controlling device got it; gone when it disconnected; the user of \"Meine Dateien\" reaches the controlling device, only guest can set it (classroom-signs.txt, classroom-user.txt)"
 }
 
 cr_32k() {
@@ -178,7 +178,7 @@ cr_32k() {
     [ "$(cr_prop InternetBlocked)" = "b true" ] && [ "$(cr_prop DrivesLocked)" = "b true" ] &&
         [ "$(cr_prop StorageBlocked)" = "b true" ] && [ "$(cr_prop MediaBlocked)" = "b true" ] ||
         fail "the blocks were not on before the restart"
-    # In schule's user manager, so that polkit sees schule's active seat
+    # In guest's user manager, so that polkit sees guest's active seat
     # session (a shell started over SSH may not take a shutdown inhibitor).
     in_session goldfish-test-inhibit systemd-inhibit --what=shutdown --mode=block --who=test --why=test sleep 900
     for _ in $(seq 10); do vm_root "systemd-inhibit --list" | grep -q "test" && break; sleep 1; done
@@ -210,8 +210,8 @@ cr_32k() {
         vm_root "test ! -e ${cr_storage_rule} && test ! -e ${cr_media_rule}" ||
         fail "the block for removable storage or media devices survived the restart (classroom-after-restart.txt)"
     [ "$(polkit_check org.freedesktop.udisks2.filesystem-mount --detail drive.removable true)" = yes ] ||
-        fail "polkit still refuses schule a removable drive after the restart"
+        fail "polkit still refuses guest a removable drive after the restart"
     grep -q "ethernet.wake-on-lan=64" "$artifacts/classroom-after-restart.txt" ||
         fail "NetworkManager has no Wake-on-LAN default for wired connections (classroom-after-restart.txt)"
-    pass "check 32k: the device restarted at once despite schule's inhibitor (back after ${took} s); no block (internet, network drives, removable storage, media devices) and no lock afterwards; NetworkManager's default for wired connections is Wake-on-LAN magic (classroom-after-restart.txt)"
+    pass "check 32k: the device restarted at once despite guest's inhibitor (back after ${took} s); no block (internet, network drives, removable storage, media devices) and no lock afterwards; NetworkManager's default for wired connections is Wake-on-LAN magic (classroom-after-restart.txt)"
 }

@@ -10,7 +10,7 @@
 #   check 32l a large view from a controlling device (as goldfish-classroom-
 #             link opens it: SSH with the school key, "view watch|control"):
 #             the full screen 1920x1080; in "Ansehen" keys and clicks reach
-#             nothing; in "Steuern" they reach a window of schule, Controlled
+#             nothing; in "Steuern" they reach a window of guest, Controlled
 #             is true and the pupil sees "Fernsteuerung aktiv" instead of
 #             "Fernansicht aktiv"; afterwards neither; while locked, control
 #             gives no input (the lock comes first)
@@ -45,7 +45,7 @@ cr_view() { # name mode seconds [actions...]
 cr_view_ok() { # summary-line condition
     python3 -c "import json, sys; s = json.loads(sys.argv[1])['summary']; sys.exit(0 if ($2) else 1)" "$1" 2> /dev/null
 }
-# A full-screen window of schule with a text field (typing-window.py).
+# A full-screen window of guest with a text field (typing-window.py).
 cr_typing_window() {
     vm_root "rm -f ${cr_typed}"
     in_session goldfish-test-typing python3 /tmp/typing-window.py ${cr_typed} 120
@@ -53,7 +53,7 @@ cr_typing_window() {
     sleep 2
 }
 cr_typed_text() { vm_ssh "cat ${cr_typed}" 2> /dev/null || echo '{}'; }
-cr_stop_typing() { vm_root "systemctl --user --machine=schule@.host stop goldfish-test-typing" > /dev/null 2>&1 || true; }
+cr_stop_typing() { vm_root "systemctl --user --machine=guest@.host stop goldfish-test-typing" > /dev/null 2>&1 || true; }
 # The middle of the orange "Fernsteuerung aktiv" (#F5821F) in the taskbar of a
 # screenshot, as "X,Y", or nothing.
 cr_notice_at() { # screenshot
@@ -134,7 +134,7 @@ cr_32l() {
         fail "the service did not log the control view that came while locked (classroom-view-journal.txt)"
     at_least "$(cover_share classroom-locked-control.png)" 0.85 || fail "the lock cover was not on the screen while controlled (classroom-locked-control.png)"
     [ "$(cr_locked)" = "b false" ] || fail "the device is still locked"
-    pass "check 32l: the large view shows 1920x1080; \"Ansehen\" drops keys and clicks, \"Steuern\" typed \"hallo\" and clicked in schule's window; Controlled true only meanwhile; the pupil sees the orange \"Fernsteuerung aktiv\" at ${notice_at} and nothing afterwards; locked, control gives no input and the cover stays (classroom-view*.txt, classroom-controlled.png, classroom-control-ended.png, classroom-locked-control.png)"
+    pass "check 32l: the large view shows 1920x1080; \"Ansehen\" drops keys and clicks, \"Steuern\" typed \"hallo\" and clicked in guest's window; Controlled true only meanwhile; the pupil sees the orange \"Fernsteuerung aktiv\" at ${notice_at} and nothing afterwards; locked, control gives no input and the cover stays (classroom-view*.txt, classroom-controlled.png, classroom-control-ended.png, classroom-locked-control.png)"
 }
 
 cr_32m() {
@@ -216,7 +216,7 @@ cr_32n() {
     screenshot classroom-combo-controlled.png
     at=$(cr_notice_at classroom-combo-controlled.png)
     notice=$(ocr_taskbar classroom-combo-controlled.png)
-    raised=$(as_schule "busctl call ${cr_bus} SetSign s question 2>&1" || true)
+    raised=$(as_guest "busctl call ${cr_bus} SetSign s question 2>&1" || true)
     if [ -n "$at" ]; then
         # The teacher's click on the pupil's indicator, through the control.
         cr_view classroom-combo-click control 6 1:click:"$at" > /dev/null &
@@ -250,5 +250,5 @@ cr_32n() {
         fail "the controlling device did not get the sign raised while controlled (classroom-combo.txt)"
     [ "$(cr_prop InternetBlocked)" = "b false" ] && [ "$(cr_prop DrivesLocked)" = "b false" ] && [ "$(cr_prop Sign)" = 's ""' ] ||
         fail "afterwards a block or the sign is left"
-    pass "check 32n: internet and drives blocked while controlled: \"Fernsteuerung aktiv\" stays; a click on it opens the menu with both blocks and \"Melden\"; schule's sign reached the controlling device; afterwards nothing is left (classroom-combo-controlled.png, classroom-melden-menu.png)"
+    pass "check 32n: internet and drives blocked while controlled: \"Fernsteuerung aktiv\" stays; a click on it opens the menu with both blocks and \"Melden\"; guest's sign reached the controlling device; afterwards nothing is left (classroom-combo-controlled.png, classroom-melden-menu.png)"
 }

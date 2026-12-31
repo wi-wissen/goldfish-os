@@ -64,7 +64,7 @@ KEEP_DELETED_DAYS = 30
 FREE_LIMIT = 5 * 1024 ** 3                      # below this, all shares are read-only
 SCHOOL_SHARE = "schule"
 # Names the username of an account and the share of a group may not take.
-RESERVED = {SCHOOL_SHARE, "homes", "global", "printers", "ipc$", "admin", "root", "schule"}
+RESERVED = {SCHOOL_SHARE, "homes", "global", "printers", "ipc$", "admin", "root", "guest", "gast"}
 
 
 class AccountError(Exception):

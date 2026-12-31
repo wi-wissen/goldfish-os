@@ -16,6 +16,7 @@ var GoldfishCore = (function () {
   var UPDATE_CHANNELS = ["stable", "testing"];
   var UPDATE_VERSION = /^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$/;
   var LAYOUTS = ["taskbar", "dock"];
+  var ACCOUNT_NAME = /^[^\s:,&\x00-\x1f\x7f-\x9f](?:[^:,&\x00-\x1f\x7f-\x9f]{0,38}[^\s:,&\x00-\x1f\x7f-\x9f])?$/u;
   var STYLES = ["light", "dark"];
   var ACCENTS = ["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"];
   var WALLPAPER_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -749,7 +750,7 @@ var GoldfishCore = (function () {
   }
 
   function checkDesktop(c, obj) {
-    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart"]);
+    c.keys([], obj, ["version", "bookmarks", "wallpaper", "pointer", "layout", "appearance", "daily_restart", "account_name"]);
     if (obj.has("bookmarks") && c.isType(["bookmarks"], obj.get("bookmarks"), "list")) {
       obj.get("bookmarks").forEach(function (mark, index) {
         var path = ["bookmarks", index];
@@ -789,6 +790,11 @@ var GoldfishCore = (function () {
     if (daily !== null && daily !== "on" && daily !== "off") {
       c.add(["daily_restart"], '"daily_restart" is "on" or "off", not "' + daily + '".',
         '"daily_restart" ist "on" oder "off", nicht "' + daily + '".');
+    }
+    var shown = c.text([], obj, "account_name");
+    if (shown !== null && !ACCOUNT_NAME.test(shown)) {
+      c.add(["account_name"], '"account_name" is a name of 1 to 40 characters without : , & and without spaces at the start or end.',
+        '"account_name" ist ein Name aus 1 bis 40 Zeichen ohne : , & und ohne Leerzeichen am Anfang oder Ende.');
     }
     if (obj.has("appearance") && c.isType(["appearance"], obj.get("appearance"), "dict")) {
       var look = obj.get("appearance");
@@ -1105,11 +1111,13 @@ var GoldfishCore = (function () {
     entries.forEach(function (e) { m.set(e[0], e[1]); });
   }
 
-  function newModel(topic) {
+  // LANG ("en" or "de"): the language of the page, for the name of the shared account.
+  function newModel(topic, lang) {
     var m = new Map([["version", VERSION]]);
     if (topic === "device") { m.set("room", ""); m.set("number", ""); }
     if (topic === "network") m.set("wifi", new Map([["ssid", ""], ["hidden", false]]));
     if (topic === "admin") m.set("password", "");
+    if (topic === "desktop") m.set("account_name", lang === "de" ? "Schule" : "School");
     if (topic === "classroom") m.set("private_key", "");
     if (topic === "server") m.set("key", "");
     if (topic === "netdrives") m.set("services", [newService()]);

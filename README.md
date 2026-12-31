@@ -114,7 +114,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
 
 ## Daily use
 
-- **Everything is reset at every start.** The shared account `schule` gets a fresh home
+- **Everything is reset at every start.** The shared account `guest` gets a fresh home
   folder, and what it changed elsewhere (Wi-Fi networks it joined, paired Bluetooth
   devices, the power mode, print jobs still waiting, radios switched off) is put back.
   Files that must be kept belong on a USB stick or in the school's cloud.
@@ -207,8 +207,8 @@ nothing of it starts or shows, so a school that does not use it sees nothing of 
   with an eject button, instead of gvfs's "share on server": a gvfs remote volume
   monitor (`goldfish-netdrives-volumes`, D-Bus activated in every session, empty while
   nobody is signed in) gives each mounted drive a volume that shadows its mount. No
-  bookmarks are written. Files opens at 1200x700 for `schule` (`window-state
-  initial-size` in `config/dconf/schule.d/`), so that its sidebar shows the names in full
+  bookmarks are written. Files opens at 1200x700 for `guest` (`window-state
+  initial-size` in `config/dconf/guest.d/`), so that its sidebar shows the names in full
   beside the eject button. Server names in the addresses are read in lower case, because
   gvfs compares the user's address and its own mount exactly.
 - **The password is not saved.** It is handed to GNOME's own file system layer (GIO and
@@ -381,7 +381,7 @@ the large view:
     seconds (`http://127.0.0.1:910/state`) and filters nothing while the switch is off.
     With *KI* on, searches at DuckDuckGo, Google and other search engines go to their
     version without AI answers. It looks at the address of a page only, not at its content.
-  - While the filter is on, only the programs of the school run in `schule`'s session: its
+  - While the filter is on, only the programs of the school run in `guest`'s session: its
     home, `/var/tmp`, `/run/user` and removable storage are mounted `noexec`, and a
     program from there that is already running is ended. So a browser that a pupil
     brought along is no way around it. Firefox's plug-ins for copy-protected videos and a
@@ -401,15 +401,15 @@ the large view:
   again it neither finds nor reaches other devices, nor phones in the same Wi-Fi. Like
   the internet block, two firewalld policies enabled in the runtime configuration only.
   The device reports the block as on only while both policies are on.
-- **USB-Sticks gesperrt** (a switch): `schule` cannot mount removable storage (USB
+- **USB-Sticks gesperrt** (a switch): `guest` cannot mount removable storage (USB
   sticks, external disks, SD cards), unlock an encrypted one or format it; what is
   mounted is unmounted. Files shows the device and says that access is not permitted;
   nothing asks for a password. It is a polkit rule for udisks2's actions on removable
   drives, written below `/run/polkit-1/rules.d` while the block is on. `admin` is not
   affected, nor are the internal disks.
-- **Mediengeräte gesperrt** (a switch): `schule` cannot open phones, cameras and
+- **Mediengeräte gesperrt** (a switch): `guest` cannot open phones, cameras and
   players that offer their files over MTP or PTP; an open one is closed (the programs
-  of `schule` that have the device open are ended; in Files it disappears as if it had
+  of `guest` that have the device open are ended; in Files it disappears as if it had
   been unplugged). It is a
   udev rule below `/run/udev/rules.d` that takes away the access udev gives the person
   at the screen (`uaccess`) for these devices; `admin` keeps it (group `wheel`).
@@ -434,8 +434,8 @@ the large view:
   with the same icon and its name (*Internet gesperrt*, *USB-Sticks gesperrt* …).
   Nothing there lifts a block.
 - Only the app's root helper can send these commands, over the same SSH channel as the
-  lock; `schule` on a pupil device can neither block, lift a block nor switch anything
-  off (firewalld is closed to `schule` by polkit; the service takes only signs from it).
+  lock; `guest` on a pupil device can neither block, lift a block nor switch anything
+  off (firewalld is closed to `guest` by polkit; the service takes only signs from it).
 
 Without `classroom.json` nothing of it runs or shows: no service, no announcement in
 the network, no app in the menu, no indicator.
@@ -464,7 +464,7 @@ The checklist for a test on real hardware is
   holds one Ed25519 key for the whole school, generated once in the configuration
   editor (*Generate key*, Web Crypto in the browser) or with `ssh-keygen`. Every device
   stores it as `/etc/goldfish/config/classroom.json` and `/run/goldfish-classroom/key`,
-  both readable by root only; `schule` cannot read it. On a device with a TPM 2.0 the
+  both readable by root only; `guest` cannot read it. On a device with a TPM 2.0 the
   file on the disk is encrypted (see [Secrets on the disk](#secrets-on-the-disk)).
 - **With a school server** (stage S5 of the [school server](#serverjson)). Nothing of
   the above changes, and nothing of it needs the server: every device keeps the school
@@ -513,7 +513,7 @@ The checklist for a test on real hardware is
   expects. Signatures of SSH are bound to the connection, so a recorded connection
   cannot be replayed. Devices of the same room find each other only within one network
   segment (mDNS).
-- **The pictures.** `goldfish-classroomd` starts the capture agent as `schule`, and
+- **The pictures.** `goldfish-classroomd` starts the capture agent as `guest`, and
   only while the app is connected. It records the screen with GNOME's own
   `org.gnome.Mutter.ScreenCast` (as a recording, so no portal dialog asks and the pupil
   cannot stop it). The overview gets a WebP picture of 480 pixels width only when the
@@ -527,11 +527,11 @@ The checklist for a test on real hardware is
   once; the root helper opens one more SSH connection per device (command `view show`)
   and joins it to that server's socket in the teacher's runtime directory, which serves
   only root. On the device `goldfish-classroomd` hands the connection to
-  `goldfish-classroom-viewer`, started as `schule`: full screen (the extension's cover
+  `goldfish-classroom-viewer`, started as `guest`: full screen (the extension's cover
   with the picture on it, no input, as when locked) or a normal window. Only changed
   parts are sent, text lossless; every update is encoded once for all devices, at most
   4 a second and 2 Mbit/s per device, so 16 devices cost the teacher PC about as much
-  as one. A pupil device opens no port for it, and `schule` can neither start a showing
+  as one. A pupil device opens no port for it, and `guest` can neither start a showing
   nor reach a teacher PC's screen. While it is shown the app's window is minimised and the
   teacher PC's taskbar says *Bildschirm wird gezeigt* in orange; it ends with *Zeigen
   beenden* there or in the pane (or **Geräte**), with the app's window, with
@@ -843,7 +843,7 @@ The version, the build date and the Git commit are recorded
 
 ## The day of the session
 
-`schule` is reset at every boot and only there. With `"daily_restart": "on"`
+`guest` is reset at every boot and only there. With `"daily_restart": "on"`
 a device that goes on with a session of an earlier day therefore restarts. The school sets it
 in [desktop.json](#desktopjson), which the school server hands out (*Device setup*, page
 *Server*, *Geräte für einen neuen Tag neu starten*); a device can have its own value in
@@ -863,7 +863,7 @@ until they have updated. `goldfish-day` looks every five minutes and after wakin
   another screen is connected. The restarts are spread over the first 30 minutes after
   midnight.
 - **Never** while an update, the installation of the apps or the first set-up runs, or
-  while somebody else than `schule` is signed in, and not on a device that nobody has used
+  while somebody else than `guest` is signed in, and not on a device that nobody has used
   since its start.
 - **After a night asleep** the cover, a plain surface without a text, drawn before the device sleeps, stays until the
   restart; on the same day it goes at once. If the service or the extension fails, the
@@ -876,15 +876,16 @@ many laptops use; these are on the test plan, "At school".
 
 ## The login screen
 
-- **At the start** the shared account `schule` logs in automatically. Per device,
-  *Device setup* (page *Device*, *At the start*: *Schule automatisch anmelden* or
+- **At the start** the shared account `guest` logs in automatically. Per device,
+  *Device setup* (page *Device*, *At the start*: *Gast automatisch anmelden* or
   *Anmeldebildschirm zeigen*) or `"login": "screen"` in [device.json](#devicejson)
   shows the login screen instead; the setting takes effect at the next start
   (`goldfish-apply-setup` writes `AutomaticLoginEnable` into GDM's runtime
   configuration `/run/gdm/custom.conf` at every boot, before the login screen starts;
   the image's `/etc/gdm/custom.conf` is not changed).
-- **After logging out** the login screen lists *Schule*, *Admin* and any
-  further accounts. A click on *Schule* signs in without a password.
+- **After logging out** the login screen lists the shared account (*Gast*, or the name
+  `account_name` in `desktop.json` gives it), *Admin* and any
+  further accounts. A click on the shared account signs in without a password.
 - **Power button.** The login screen shows a round power button at the bottom right,
   directly left of GNOME's accessibility button, as on Windows. A click opens a small
   menu upwards with *Ausschalten* and *Neu starten* (the extension
@@ -900,38 +901,38 @@ many laptops use; these are on the test plan, "At school".
   with the admin password and choose *Add User…*: a standard account (not
   *Administrator*) with its own password. It appears on the login screen and asks for
   its password. Such an account keeps its files like `admin`, has GNOME's lock screen
-  and none of the restrictions or resets of `schule`. At every start the reset of
-  `schule` also empties the entries of other users in `/var/tmp`. Remove an account
+  and none of the restrictions or resets of `guest`. At every start the reset of
+  `guest` also empties the entries of other users in `/var/tmp`. Remove an account
   again in the same place.
-- **How `schule` signs in without a password:** Fedora's PAM stack of the login screen
+- **How `guest` signs in without a password:** Fedora's PAM stack of the login screen
   (`/usr/lib/pam.d/gdm-password`) begins with `pam_selinux_permit`, which lets the users
   listed in `/etc/security/sepermit.conf` in without a password while SELinux is
   enforcing (otherwise it refuses them). Only the login screen uses it: `su`, `sudo`,
-  the text console and SSH check the password field of `schule`, which is `*` (no
+  the text console and SSH check the password field of `guest`, which is `*` (no
   password matches; not `!*`, which AccountsService reports as locked, so that the login
-  screen would leave the account out), and sshd denies `schule` in any case
+  screen would leave the account out), and sshd denies `guest` in any case
   (`sshd_config.d/60-goldfish.conf`; sshd is off on Goldfish OS).
 
 ## How a device works
 
 | What | Where |
 | --- | --- |
-| Shared account `schule`: logs in automatically (or by a click on the login screen, see [The login screen](#the-login-screen)), no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf`, `/etc/security/sepermit.conf` (`build/30-system.sh`) |
-| Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `schule` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `schule` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
+| Shared account `guest`: logs in automatically (or by a click on the login screen, see [The login screen](#the-login-screen)), no password, no sudo | `system/usr/lib/sysusers.d/goldfish.conf`, `system/etc/gdm/custom.conf`, `/etc/security/sepermit.conf` (`build/30-system.sh`) |
+| Its home is deleted and rebuilt from `config/home-template/` at every boot, before `systemd-logind` and the login screen start; files of `guest` elsewhere, entries in `/var/tmp` of any user other than root and admin, the network connections `guest` made for itself (Wi-Fi networks and hotspots it joined; connections of root and admin stay), paired Bluetooth devices and the Bluetooth adapter's settings (name, visibility), colour profile assignments, crash dumps and print jobs still waiting in the queue are removed too; the power mode (tuned-ppd's files in `/etc/tuned`) is set back to the image's; radios switched off come back on (NetworkManager's state file is removed, and `systemd-rfkill` is masked, so no saved radio switch is restored) | `goldfish-reset-home.service` |
 | No session of an earlier day, if `daily_restart` is on: restart after midnight or after waking up, the cover while the device sleeps ([The day of the session](#the-day-of-the-session)) | `goldfish-day` (`goldfish-day.timer`, `goldfish-day-sleep.service`), rules in `/usr/lib/goldfish/goldfish_day.py`, GNOME Shell extension `goldfish-day@wi-wissen.github.io` |
-| Only *Downloads* among the standard folders of `schule`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `schule`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
-| If the reset or the first-boot setup fails, the login screen does not start: `schule` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
-| What `schule` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
-| Account of `schule` restored at every boot: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
+| Only *Downloads* among the standard folders of `guest`: Pictures and Videos point to *Downloads*, Documents, Music, Desktop, Templates, Public and Projects to the home itself in `~/.config/user-dirs.dirs` (xdg-user-dirs' way of switching a folder off; `xdg-user-dirs-update` at login keeps them and creates no folder), and Files' bookmarks (`~/.config/gtk-3.0/bookmarks`) list only *Downloads*. *Downloads* holds a note that sorts before ordinary file names (`0 BITTE LESEN.txt`; Files sorts a leading `_` as if it were not there and digits before letters; a name that starts with punctuation and a digit, such as `(1) Bild.png`, still comes before it, so no name is first in every case), in the system language: the folder is emptied at every restart, keep work on the network drive (*Meine Dateien*, only if the device has `netdrives.json`) or a USB stick or cloud. Written at every boot, so a deleted note comes back. GNOME's screenshots go to `~/Downloads/Bildschirmfotos` and screen recordings to `~/Downloads/Bildschirmaufzeichnungen`: GNOME Shell always adds this subfolder to the Pictures and Videos folder, there is no setting for it; created at the first screenshot or recording, the subfolder is listed above the note, because Files shows folders first. Side effects: LibreOffice offers the home folder to save in, Firefox keeps saving downloads in *Downloads*. The home folder is labelled *Lokaler Ordner* (English *Local folder*) instead of *Persönlicher Ordner* (*Home*) in Files, its path bar and the file dialogs, so that it is not mistaken for a network drive: gettext's own fallback, with `LANGUAGE=de@goldfish:de_DE` for the session of `guest`; the catalogs of the variant `de@goldfish` hold only this label (domains `nautilus`, which also draws the file dialog of the desktop portal, `gtk40`, `gtk30`), every other message comes from the German catalogs. `admin` is unchanged | `goldfish-home-folders` (called by `goldfish-reset-home`), texts in `config/downloads-note/<language>/` (`name`, `with-netdrives.txt`, `without-netdrives.txt`; English for a language without texts); the label: `build/home-label/<language>.po` (compiled by `build/40-language.sh` for each language of `LANGUAGES` that has one), `/etc/profile.d/goldfish-home-label.sh` (read by gnome-session's login shell, passed on to the session's services) |
+| If the reset or the first-boot setup fails, the login screen does not start: `guest` is never logged in into an old home. The text console shows a message in English and German, and `admin` can log in there | `gdm.service.d/goldfish.conf`, `goldfish-boot-failure@.service` |
+| What `guest` may not do (install system software, firmware, lingering services, system network settings, firewall changes, system-wide colour profiles, setting a password or changing accounts in *Settings → Users*); Device setup only with the admin password | `system/usr/share/polkit-1/rules.d/10-goldfish.rules`, `09-goldfish-device-setup.rules` |
+| Account of `guest` restored at every boot: a password set some other way is removed again (`*`: no password matches; not `!*`, which would hide the account on the login screen), extra groups are removed, home directory and shell are reset; SSH is not enabled | `goldfish-reset-home` |
 | Account `admin` (member of `wheel`), device name, Wi-Fi, Firefox bookmarks, wallpaper, pointer speeds, desktop layout, app list, printers, network drives: the [configuration package](#the-configuration-package), stored without passwords in `/etc/goldfish/config/` | `goldfish-apply-setup`, run once at the first boot with the installer's package, by the admin tool *Device setup* (also its page *USB stick*), and at every boot (`goldfish-device-config.service`: Firefox policy, pointer speeds, the one-time conversion of version 1 settings) |
 | Boot menu password: editing a boot menu entry or opening the GRUB command line asks for the user name `root` and the admin password; starting an entry (also the previous version) needs no password. At the boot menu the keyboard always has the US layout: on a German keyboard y and z are swapped and most symbols are on other keys. If the password cannot be written, the first boot still goes on with a warning in the journal | `goldfish-apply-setup` writes `/boot/grub2/user.cfg` whenever the admin password is set |
 | Updates: two to five minutes after boot the device checks whether a newer image exists (`bootc upgrade --check`, a few kilobytes, no download). The download: two minutes after boot and every `UPDATE_INTERVAL`, each time after a random delay of up to `UPDATE_RANDOM_DELAY` (default 30min, drawn anew each time), `bootc upgrade` stages a newer image; it becomes active at the next restart, the device never restarts because of it. The delay keeps many devices on one internet line (a classroom switched on in the same minute) from downloading at the same moment. Catch-up for devices that are on only briefly: the check after boot counts, in `update-state.json` (`pending_boots`, once per boot), the boots on which it found an update that was not downloaded; from the third such boot it starts the download right away instead of after the random delay. A staged update sets the count back to 0 | `goldfish-update-check.timer`, `goldfish-update.timer`, `goldfish-update.service`, `build/update-timers.sh`; admin tool *Update now* |
-| Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `schule` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
-| Taskbar (Dash to Panel, Fedora RPM; app icons 32 px with a small dot when running and a rounded highlight when focused; the windows of an app share one icon, with window previews on hover) and start menu on the Super key and on the start button, which shows GNOME's symbol for all apps (ArcMenu, pinned release from extensions.gnome.org); the session starts on the desktop, never in GNOME's overview (ArcMenu's `hide-overview-on-startup`, which since GNOME 50 misses when the extensions are enabled after the startup completes, so Goldfish's own extension `goldfish-desktop-start` closes the overview once per login in that case); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `schule` (`config/dconf/schule.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home`, `system/usr/share/gnome-shell/extensions/goldfish-desktop-start@wi-wissen.github.io/` |
-| Two desktop layouts for `schule`, chosen per device with `layout` in `desktop.json` (default `taskbar`) or on the page *Desktop* of Device setup (*Anordnung*), from the next start: **Taskbar** (*Taskleiste*: Dash to Panel and ArcMenu as above, window buttons on the right) and **Dock** (GNOME's top bar; Dash to Dock, Fedora RPM, always visible at the bottom and centred, with a static blur of the wallpaper behind it and behind the top bar (Blur my Shell, Fedora RPM; the top bar turns black when a window touches it, nothing else is blurred), with the taskbar's pinned apps, a dot under running apps, the button for all apps at the left end, the trash and mounted removable drives at the right end after the separator; window buttons on the left; natural scrolling for mouse and touchpad). No hot corner in either, and one fixed workspace (no virtual desktops; `schule` cannot add one). Several monitors: the taskbar on every monitor with start button and clock, each showing all apps (as Windows 11 by default); one dock on the primary monitor, GNOME's top bar there only (as GNOME). In both: Alt+Tab goes through the windows with a preview of each, Super+Tab through the apps; Tiling Assistant (Ubuntu's maintained extension, Fedora RPM; windows snap to halves and quarters; the popup that offers a second window only in the taskbar) and GNOME Sushi (space bar in Files shows a preview). The layouts are `config/dconf/layouts/taskbar` and `dock` (the keys that differ; the build appends the extensions of the optional parts, My files and the classroom management, to both); `goldfish-apply-setup --boot` writes the device's into the dconf database `goldfish-layout`, which `schule`'s profile reads after the locking database `schule`. A person with a personal drive can choose their own in *Darstellung* (*Anordnung*), kept in `.goldfish.json`: it is switched in the running session into the database `goldfish-account` (in two steps, the old layout's extensions off, then the new one's on, under a still picture of the screen that fades out; `goldfish-desktop-start`), and the device's layout returns at the sign-out. `admin` always has the taskbar | `build/88-layouts.sh`, `config/dconf/layouts/`, `goldfish-apply-setup`, `system/usr/lib/goldfish/goldfish_appearance.py` |
+| Device name, running version, last update check, waiting update (or a found update still to be downloaded); the button *Check for updates now* (also a menu action) runs the image update and the app update at once, in both accounts without a password, and shows the result. The button connects to the socket `/run/goldfish/check-now.sock`; for each connection systemd starts `goldfish-check-now@.service` as root, which answers only root, `guest` and members of `wheel` (peer credentials of the connection), starts both update services and writes the result back. No polkit rule is involved: with a polkit rule that allowed starting a unit, the caller would also choose the job mode, which polkit does not see (`--job-mode=replace-irreversibly` would block every restart while the check runs). The service cannot be started with `systemctl` (`RefuseManualStart`). A press while a check runs waits for that check; within five minutes after the end of the last check (counted on the clock since boot, which a changed wall clock does not move) nothing is started again and the window says when the next check is possible, so repeated presses cause no further downloads | *Device Info* (`goldfish-device-info`, also `--text`, `--json` and `--check-updates [--text]`), `goldfish-check-now.socket`, `goldfish-check-now@.service`, `goldfish-check-now` |
+| Taskbar (Dash to Panel, Fedora RPM; app icons 32 px with a small dot when running and a rounded highlight when focused; the windows of an app share one icon, with window previews on hover) and start menu on the Super key and on the start button, which shows GNOME's symbol for all apps (ArcMenu, pinned release from extensions.gnome.org); the session starts on the desktop, never in GNOME's overview (ArcMenu's `hide-overview-on-startup`, which since GNOME 50 misses when the extensions are enabled after the startup completes, so Goldfish's own extension `goldfish-desktop-start` closes the overview once per login in that case); window buttons, theme; no suspend on mains power, also not with the lid closed (`config/lid-switch.conf`, a logind drop-in: `HandleLidSwitchExternalPower=ignore`; on battery a closed lid suspends; maintainer's instruction of 13 Dec); restart, power off and log out act at once, without GNOME's 60-second countdown dialog (`logout-prompt=false`; an app that delays the end of the session, for example for an unsaved document, still brings up the dialog), and Ctrl+Alt+Del does nothing instead of logging out (maintainer's instruction of 15 Dec); defaults for every account in `config/dconf/local.d/`. No lock screen and the locked settings only for `guest` (`config/dconf/guest.d/`, selected by `/run/dconf/user/1000`, which the account cannot override); `admin` keeps GNOME's lock screen | `build/50-desktop.sh`, `config/dconf/`, `goldfish-reset-home`, `system/usr/share/gnome-shell/extensions/goldfish-desktop-start@wi-wissen.github.io/` |
+| Two desktop layouts for `guest`, chosen per device with `layout` in `desktop.json` (default `taskbar`) or on the page *Desktop* of Device setup (*Anordnung*), from the next start: **Taskbar** (*Taskleiste*: Dash to Panel and ArcMenu as above, window buttons on the right) and **Dock** (GNOME's top bar; Dash to Dock, Fedora RPM, always visible at the bottom and centred, with a static blur of the wallpaper behind it and behind the top bar (Blur my Shell, Fedora RPM; the top bar turns black when a window touches it, nothing else is blurred), with the taskbar's pinned apps, a dot under running apps, the button for all apps at the left end, the trash and mounted removable drives at the right end after the separator; window buttons on the left; natural scrolling for mouse and touchpad). No hot corner in either, and one fixed workspace (no virtual desktops; `guest` cannot add one). Several monitors: the taskbar on every monitor with start button and clock, each showing all apps (as Windows 11 by default); one dock on the primary monitor, GNOME's top bar there only (as GNOME). In both: Alt+Tab goes through the windows with a preview of each, Super+Tab through the apps; Tiling Assistant (Ubuntu's maintained extension, Fedora RPM; windows snap to halves and quarters; the popup that offers a second window only in the taskbar) and GNOME Sushi (space bar in Files shows a preview). The layouts are `config/dconf/layouts/taskbar` and `dock` (the keys that differ; the build appends the extensions of the optional parts, My files and the classroom management, to both); `goldfish-apply-setup --boot` writes the device's into the dconf database `goldfish-layout`, which `guest`'s profile reads after the locking database `guest`. A person with a personal drive can choose their own in *Darstellung* (*Anordnung*), kept in `.goldfish.json`: it is switched in the running session into the database `goldfish-account` (in two steps, the old layout's extensions off, then the new one's on, under a still picture of the screen that fades out; `goldfish-desktop-start`), and the device's layout returns at the sign-out. `admin` always has the taskbar | `build/88-layouts.sh`, `config/dconf/layouts/`, `goldfish-apply-setup`, `system/usr/lib/goldfish/goldfish_appearance.py` |
 | Wallpaper: `WALLPAPER` from `school.env`, or the device's own `/etc/goldfish/config/wallpaper.jpg`, the picture `desktop.json` names (a JPEG or PNG of at most 20 MB; *Device setup* can switch back to the default), or a picture of the selection that `desktop.json` `appearance.wallpaper` names. *Device setup* also sets the pointer speeds of `desktop.json` with two sliders, marked at the image's default | `goldfish-wallpaper.service` (links `/run/goldfish/wallpaper.jpg`) |
 | System language, further languages, keyboard (`KEYMAP=layout` or `layout-variant`, for example `ch-fr`), time zone from `school.env` | `build/40-language.sh`, `build/keyboard.sh` |
-| Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `schule` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
+| Pointer speeds of the shared account: `TOUCHPAD_SPEED` and `MOUSE_SPEED` from `school.env` (-1.0 to 1.0, optional; empty keeps GNOME's default 0), written as dconf defaults of `guest` (not locked); the build fails on another value. `pointer` in a device's `desktop.json` overrides them (the dconf database `goldfish-device`, read before the image's, effective at the next login). Tap-to-click is on for all accounts (`config/dconf/local.d/`); natural scrolling and the other mouse and touchpad settings are GNOME's defaults, none is locked | `build/pointer-speed.sh` |
 | Replacement fonts (Liberation, Carlito, Caladea, Intos for Aptos) | `build/60-fonts.sh`, `build/intos.sha256` |
 | Printers found in the network (CUPS, Avahi, cups-browsed), optionally only from known addresses (`config/printer-discovery.conf`); CUPS keeps no history of finished jobs, and jobs still waiting are removed at boot. With a `rooms.json` only its printers for the device's room are set up (driverless IPP, `lpadmin -m everywhere`; the first is the default printer; the service retries an unreachable printer with growing pauses up to an hour) and, while the file lists printers, cups-browsed does not run (flag file `/var/lib/goldfish/printer-discovery-off`) | `build/50-desktop.sh`; `goldfish-printers.service`, `cups-browsed.service.d/50-goldfish.conf` |
 | Firewall: own default zone `goldfish`, which lets in only mDNS, DHCPv6, LocalSend (53317) and Network Displays (Miracast 7236/tcp and 7250/tcp; for Chromecast the TCP ports 32768-60999 from private networks, because the stream is served on a random port). Remote desktop and file or media sharing are not installed; neither is Parental Controls (`malcontent-control`, "Kindersicherung") | `system/usr/lib/firewalld/zones/`, `build/30-system.sh`, `build/20-remove-packages.sh` |
@@ -939,12 +940,12 @@ many laptops use; these are on the test plan, "At school".
 | Apps: installed system-wide from `config/flatpaks.list` (changed or replaced by a device's `apps.json`) at the first boot, after the network is up, with a progress notification; offline or interrupted, the service tries again after one minute, then with growing pauses up to one hour; apps removed from the list are uninstalled first, so an app that cannot be installed does not hold that up (apps installed by hand stay); if apps are missing, the users get one notice per day at most, which names each source that cannot be reached (checked against `required-hosts.json`, see [School web filter](#school-web-filter)), the reason and the affected apps, and each app that failed for another reason (*Device Info* shows the same); daily `flatpak update` in the background, after a random delay of up to `APPS_UPDATE_RANDOM_DELAY` (default 30min; a run missed while the device was off follows after the next boot, also delayed; the first installation is not delayed; catch-up: from the third boot on which the last completed app update is more than a day old, counted in `apps-state.json`, the boot run starts the update right away); Flathub without filter, Flatpak languages from `LANGUAGES`, overrides from `config/flatpak-overrides/` | `goldfish-apps.service`, `goldfish-apps-update.timer`, `goldfish-apps`; the build checks every entry at its source (`build/70-apps.sh`); a `.flatpakref` entry is installed from its copy in `config/flatpakrefs/`, and the build fails if the copy differs from the file at the URL |
 | Default apps for PDFs, pictures, videos, office files | `config/mimeapps.list` (installed as `/etc/xdg/mimeapps.list`) |
 | Firefox: uBlock Origin, Unhook, QR Beam and I still don't care about cookies force-installed (the buttons of uBlock Origin, Unhook and the cookie extension in the toolbar; QR Beam's button is in the address bar of web pages; the cookie extension answers cookie banners, because every site would ask again after cookies are deleted on close, and its button switches it off for a site it breaks; maintainer's instruction of 13 Dec). Extension updates: uBlock Origin and Unhook are installed from addons.mozilla.org's `latest` address and update themselves, because both are in Mozilla's Recommended Extensions programme (each version is reviewed by Mozilla before it is published), and uBlock Origin's filter lists update independently of the extension; I still don't care about cookies is not in that programme, so it is pinned to one version (`install_url` of that file, `updates_disabled`), and a new version is taken by changing the URL in `config/firefox/policies.json`; QR Beam comes from this project, and so does the web filter of the classroom management (Classroom Web Filter, installed the same way and also in private windows; it filters only while *Webfilter* is on in *Klassenraum*). uBlock filter lists, start page, no password saving, no autofill of payment cards and addresses, no primary password, no Firefox Relay or password generator; when Firefox is closed it deletes cookies and site data, active logins, history (with downloads), form data and cache (site permissions are kept: they are the same for every user of the account and gone at the next boot anyway; bookmarks, start page and the extensions' own data are not affected); no automatic translation offer for English pages (other languages are still offered; the translate button in the address bar stays, see Known limits); no extensions besides those of the policy (`ExtensionSettings` `"*"` blocked, Firefox's built-in new tab page allowed by name) and no `about:config`; after a crash or a killed Firefox the tabs do not come back, and closing the last window quits without asking; no account (sign-in/sync) button in the toolbar (`DisableAccounts`); the device's bookmarks in the bookmarks toolbar, shown only on the start and new tab page (`DisplayBookmarksToolbar` `newtab`; without bookmarks the toolbar stays hidden, `never`) (maintainer's instruction of 13 Dec); new tab page with the search box only (no shortcuts, highlights, stories or sponsored entries, locked; no sponsored suggestions in the address bar); default search engine "DuckDuckGo Schule" from the `SearchEngines` policy, sending DuckDuckGo's settings as POST data with every search (`km=m` centred, `k1=-1` no ads, `kax kak kaq kao kap kau kpsb=-1` no reminders, `kg=p` POST, so the search term is not in the address or the history), Firefox's own DuckDuckGo entry hidden; no telemetry; Firefox comes from Flathub (`org.mozilla.firefox`, installed with the other apps at the first boot); the language packs of `LANGUAGES` come with it (`org.mozilla.firefox.Locale`) and are allowed by name in the policy during the build | `config/firefox/policies.json`, on the device in the Flatpak's extension point `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json` (root only; Firefox reads it as `/app/etc/firefox/policies/policies.json`); the device's bookmarks are merged in by `goldfish-apply-setup` |
-| Firefox profile of `schule` with the extensions already installed and the Unhook switches set: generated during the build by starting Flathub's Firefox build once (in a build stage, at `~/.var/app/org.mozilla.firefox/config/mozilla/firefox`, the place the Flatpak uses), then part of the home template. Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/firefox-profile.sh` (build stage) and `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of Firefox and of the extensions in the template |
-| Login keyring of `schule` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
+| Firefox profile of `guest` with the extensions already installed and the Unhook switches set: generated during the build by starting Flathub's Firefox build once (in a build stage, at `~/.var/app/org.mozilla.firefox/config/mozilla/firefox`, the place the Flatpak uses), then part of the home template. Deviation from the specification, which puts the Unhook switches into the profile in `home-template`: the profile is not in the repository; the switches are kept in `extension-settings.json` and written into the generated profile, and the build fails if Unhook has no setting of that name | `build/firefox-profile.sh` (build stage) and `build/75-firefox.sh`, switches in `config/firefox/extension-settings.json`; the build log lists the versions of Firefox and of the extensions in the template |
+| Login keyring of `guest` without a password (plain format), so that apps storing a secret do not ask for a keyring password; its content is gone at the next boot | `config/home-template/.local/share/keyrings/login.keyring` |
 | Concat starts in German: its language does not follow the system language (`LANG`), so the home template sets `"locale": "de"` in its settings file (the file Concat 0.2.14 writes, with all other values at their defaults; Concat keeps the value when it rewrites the file) | `config/home-template/.var/app/app.concat.editor/config/app.concat.editor/settings.json` |
 | Connections (RDP/VNC client) starts without its welcome assistant (GSettings key `first-run` of `org.gnome.Connections`, in the keyfile the Flatpak uses without dconf access) and may take the keyboard shortcuts during a connection without asking (permission store table `gnome`, id `shortcuts-inhibitor`, set at every login, as for Klassenraum's "Steuern") | `config/home-template/.var/app/org.gnome.Connections/config/glib-2.0/settings/keyfile`, `system/etc/xdg/autostart/io.github.wi_wissen.GoldfishOS.KeyboardShortcuts.desktop`, `system/usr/libexec/goldfish/goldfish-allow-shortcuts` |
 | Parabolic (Video Downloader) starts without its copyright notice: Parabolic imports this `config.json` into its own database at the first start and deletes it | `config/home-template/.var/app/org.nickvision.tubeconverter/config/Nickvision Parabolic/config.json` |
-| LocalSend shows other devices the device name (for example `r310-01`) instead of a random alias: at every boot the reset writes the current host name into LocalSend's settings in `schule`'s home (`shared_preferences.json` in its Flatpak data directory, key `flutter.ls_alias`, plus the installed version as `flutter.ls_whats_new` so that no "What's new" page appears). A new name from *Device setup* applies from the next start on. `admin`'s LocalSend keeps its own alias | `goldfish-reset-home` (step 10) |
+| LocalSend shows other devices the device name (for example `r310-01`) instead of a random alias: at every boot the reset writes the current host name into LocalSend's settings in `guest`'s home (`shared_preferences.json` in its Flatpak data directory, key `flutter.ls_alias`, plus the installed version as `flutter.ls_whats_new` so that no "What's new" page appears). A new name from *Device setup* applies from the next start on. `admin`'s LocalSend keeps its own alias | `goldfish-reset-home` (step 10) |
 | Marmota Office (*Texte*, *Tabellen*, *Präsentationen*): replaces LibreOffice; language, replacement fonts for Aptos/Calibri/Cambria and the start without dialogs are the app's own defaults, new files are DOCX, XLSX and PPTX. Access to the home folder and to the network drives, where it writes its lock file beside an open document | `config/flatpak-overrides/net.wi7.MarmotaOffice`, `config/mimeapps.list` |
 
 Units, scripts and tools are in `system/`, which mirrors the file system of the image
@@ -1075,7 +1076,7 @@ What happens to the files:
   `server.json` mode 0600, root only): `admin.json` is never
   stored, its password only sets the account and the boot menu, and `network.json` is
   stored without `wifi.password`, which is only in NetworkManager's connection file
-  (mode 0600, root), so that `schule` cannot read it. On a device with a TPM 2.0 the
+  (mode 0600, root), so that `guest` cannot read it. On a device with a TPM 2.0 the
   secrets are encrypted on the disk (see [Secrets on the disk](#secrets-on-the-disk)).
 - **Later, on one device**: *Device setup* (admin) shows the applied package and changes
   name, Wi-Fi, admin password, bookmarks and wallpaper. Its page *USB stick* applies the
@@ -1113,7 +1114,7 @@ the installer asks (or takes the kernel arguments `goldfish.room=` and
 | `role` | text | `"teacher"` for the teacher PC of the room (the app *Klassenraum* without a password, see [classroom.json](#classroomjson)), or `"pupil"` | `"pupil"` |
 | `server` | true/false | `true` makes the device the [school server](#serverjson), `false` keeps it from taking the role by the name in `server.json` (Device setup, page *Server*, switch *Schulserver*) | the name in `server.json` |
 | `cache` | true/false | `true` gives the device the role cache (switch *Updates zwischenspeichern* in Device setup): it keeps the system image and the apps for the other devices (see [Caches](#caches)) | `false` |
-| `login` | text | what the device shows at the start: `"automatic"` signs `schule` in automatically, `"screen"` shows the login screen (a click on *Schule* signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
+| `login` | text | what the device shows at the start: `"automatic"` signs `guest` in automatically, `"screen"` shows the login screen (a click on the shared account signs in without a password; see [The login screen](#the-login-screen)) | `"automatic"` |
 | `daily_restart` | text | whether the device restarts for a new day: `"on"`, `"off"`, or `"school"` for what [desktop.json](#desktopjson) says (*Für einen neuen Tag neu starten* in Device setup; see [The day of the session](#the-day-of-the-session)) | `"school"` |
 | `updates` | text | the update channel: `"stable"`, `"testing"` or a fixed version such as `"2026.12.20.1"`; a device paired with a school server follows the server's channel instead (see [Update channels](#update-channels)) | `"stable"`; from the stick of a pre-release `"testing"` |
 
@@ -1221,6 +1222,7 @@ For schools, explained step by step: [goldfish-os.de/config/desktop/](https://go
 | `appearance.accent` | text | `"blue"`, `"teal"`, `"green"`, `"yellow"`, `"orange"`, `"red"`, `"pink"`, `"purple"` or `"slate"` | `"blue"` |
 | `appearance.wallpaper` | text | a picture of the selection in the image: its file name in `config/wallpapers/` without `.jpg` | the image's wallpaper |
 | `daily_restart` | text | `"on"` or `"off"`: the devices restart for a new day; `daily_restart` of [device.json](#devicejson) wins (see [The day of the session](#the-day-of-the-session)) | `"off"` |
+| `account_name` | text | the name of the shared account on the login screen, for example `"Schule"` or `"Bibliothek"`: 1 to 40 characters without `:`, `,` and `&`; the account itself is always `guest` | *Gast* on a German system, otherwise *Guest* |
 
 The pointer speeds, style and accent colour apply to the shared account from its next login,
 the layout from the next start. `appearance` is the device's default for the choices of
@@ -1232,6 +1234,7 @@ the layout from the next start. `appearance` is the device's default for the cho
 ```json
 {
   "version": 1,
+  "account_name": "School",
   "bookmarks": [
     { "title": "LernSax", "url": "https://www.lernsax.de" },
     { "title": "Timetable", "url": "https://example.org/plan" }
@@ -1740,10 +1743,10 @@ Design notes:
     extension point `org.mozilla.firefox.systemconfig`; `goldfish-apply-setup` writes
     the image's policy with the device's bookmarks from the installer stick to
     `/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json`
-    (root:root 644, not writable by `schule`) at the first boot, after *Device setup*
+    (root:root 644, not writable by `guest`) at the first boot, after *Device setup*
     and at every boot (`goldfish-firefox-policy.service`). The VM test checks the
-    file, that Firefox in `schule`'s sandbox reads it, and the bookmarks in the
-    toolbar. There is no guard against a policy from `schule`'s own Flatpak
+    file, that Firefox in `guest`'s sandbox reads it, and the bookmarks in the
+    toolbar. There is no guard against a policy from `guest`'s own Flatpak
     installation (maintainer's decision, see Known limits).
   - *Profile:* a build stage (`build/firefox-profile.sh`) installs the current Flathub
     build into a scratch Flatpak installation, runs it once headless with the
@@ -1797,11 +1800,11 @@ Design notes:
   shown) or until the next boot resets the home folder. The tabs do not come back.
 - **Firefox policy in the running session.** Flatpak, by design, prefers an extension
   in the user's own installation (`~/.local/share/flatpak/extension`, or a directory
-  named by `FLATPAK_USER_DIR`) to the system's. A user of `schule` who knows how can
+  named by `FLATPAK_USER_DIR`) to the system's. A user of `guest` who knows how can
   therefore start Firefox with a policy of their own (for example without the blocked
   extensions or `about:config`) for the running session. It is gone at the next boot,
   like everything in the home folder. By the maintainer's decision there is no guard
-  against it: `schule` may install Flatpaks for itself anyway and could just as well
+  against it: `guest` may install Flatpaks for itself anyway and could just as well
   run another browser. With the Firefox RPM this way did not exist. The VM test
   records whether such an extension takes effect (`firefox-policy-user-extension.txt`)
   but does not fail on it.

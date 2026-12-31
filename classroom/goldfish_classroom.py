@@ -7,7 +7,7 @@ Paths, names and the message format between the programs:
                                 the SSH connections to the devices
     goldfish-classroomd         the root service on every other device
                                 (pupil side)
-    goldfish-classroom-capture  takes the pictures of the screen, as schule,
+    goldfish-classroom-capture  takes the pictures of the screen, as guest,
                                 and serves the large view (RFB, goldfish_rfb.py)
     goldfish-classroom-session  what sshd runs for a connection (as the
                                 system user goldfish-classroom)
@@ -70,7 +70,7 @@ CERT_PRINCIPAL = "goldfish-classroom"
 SSH_USER = "goldfish-classroom"
 SSH_PORT = 47100
 SERVICE_TYPE = "_goldfish-classroom._tcp"
-SHARED_USER = "schule"
+SHARED_USER = "guest"
 # The large view: watch only, or with the controlling device's keyboard and
 # mouse. The SSH command of its connection is "view <mode>".
 VIEW_MODES = ("watch", "control")

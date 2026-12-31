@@ -15,7 +15,7 @@
 #   copied into the home template at ~/.var/app/org.mozilla.firefox, where the
 #   Flatpak keeps it. On the device Firefox starts with everything installed
 #   and set up, offline too. The profile names the home directory
-#   /var/home/schule.
+#   /var/home/guest.
 #
 # The Firefox RPM of the base image is removed in build/20-remove-packages.sh.
 set -euo pipefail

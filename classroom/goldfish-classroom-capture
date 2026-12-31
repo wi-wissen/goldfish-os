@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Takes the pictures of the screen for the classroom management and serves
 the large view. Started by goldfish-classroomd (root) as the shared account
-schule, with the session bus of schule's graphical session, and only while
+guest, with the session bus of guest's graphical session, and only while
 a controlling device is connected; it ends when goldfish-classroomd closes
 its socket.
 
