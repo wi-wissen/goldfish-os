@@ -23,7 +23,7 @@ in the home. Not kept: everything whose name, or the name of a folder above
 it, starts with a dot (the browser's profile with its history and passwords,
 the apps' data), links, and the prepared files that did not change.
 
-    /var/lib/goldfish/kept-files/      root, readable for READERS only
+    /var/lib/goldfish/kept-files/      root's, so only the main password opens it
         2026-12-30 10.42 bis 11.25/    one session
 
 Three limits: a session with more than "session_mb" is not kept at all; a
@@ -34,7 +34,6 @@ Switched off, nothing new is kept, and what is there goes after its time.
 
 import datetime
 import errno
-import grp
 import hashlib
 import json
 import os
@@ -49,10 +48,11 @@ import goldfish_config as config  # noqa: E402
 
 OLD = "/var/lib/goldfish/home/old"
 KEPT = "/var/lib/goldfish/kept-files"
-# The only place that says who may read kept files besides root: the group of
-# this account. It gets a link to them in its home.
-READERS = "admin"
-LINK_NAMES = {"de": "Aufgehobene Dateien", "en": "Kept files"}
+# This account gets an entry for them in the sidebar of Files. GNOME's admin://
+# asks for the main password (10-goldfish.rules); the account itself reads
+# nothing: they are other people's files.
+ACCOUNT = "admin"
+PLACE_NAMES = {"de": "Aufgehobene Dateien", "en": "Kept files"}
 FREE_BYTES = 1000 ** 3
 MB = 1000 ** 2
 
@@ -121,16 +121,9 @@ def session_name(start, end):
     return f"{first.strftime('%Y-%m-%d %H.%M')} {'bis' if german() else 'to'} {until}"
 
 
-def readers_gid():
-    try:
-        return grp.getgrnam(READERS).gr_gid
-    except KeyError:
-        return 0
-
-
-def protect(path, mode, gid):
-    """Root's, readable for READERS, without the access lists and marks the
-    account may have set."""
+def protect(path, mode):
+    """Root's alone, without the access lists and marks the account may have
+    set."""
     for name in os.listxattr(path, follow_symlinks=False):
         if name != "security.selinux":
             try:
@@ -139,7 +132,7 @@ def protect(path, mode, gid):
                 # XFS lists an access list twice; it is gone after the first.
                 if error.errno != errno.ENODATA:
                     raise
-    os.chown(path, 0, gid, follow_symlinks=False)
+    os.chown(path, 0, 0, follow_symlinks=False)
     os.chmod(path, mode)
 
 
@@ -178,7 +171,6 @@ def keep_session(layer, limits):
     if end is None:
         end = min(newest, now)
     end = max(start, end)
-    gid = readers_gid()
     os.makedirs(collected, exist_ok=True)
     lost = 0
     for path in files:
@@ -190,9 +182,9 @@ def keep_session(layer, limits):
             lost += 1       # a path that is too long
     for directory, _folders, names in os.walk(collected):
         for name in names:
-            protect(os.path.join(directory, name), 0o640, gid)
-        protect(directory, 0o750, gid)
-    kept_directory(gid)
+            protect(os.path.join(directory, name), 0o600)
+        protect(directory, 0o700)
+    kept_directory()
     name = target = session_name(start, end)
     number = 1
     while os.path.lexists(os.path.join(KEPT, target)):
@@ -205,10 +197,10 @@ def keep_session(layer, limits):
           + (f" {lost} could not be kept." if lost else ""))
 
 
-def kept_directory(gid):
-    os.makedirs(KEPT, mode=0o750, exist_ok=True)
-    os.chown(KEPT, 0, gid)
-    os.chmod(KEPT, 0o750)
+def kept_directory():
+    os.makedirs(KEPT, mode=0o700, exist_ok=True)
+    os.chown(KEPT, 0, 0)
+    os.chmod(KEPT, 0o700)
 
 
 # --- Limits ---------------------------------------------------------------------------
@@ -245,21 +237,29 @@ def expire(limits):
         print(f"Deleted the kept files of {name}: {why}.")
 
 
-def link_for_readers(keeping):
-    """A link to the kept files in the home of READERS, made as that account."""
+def place_in_files(keeping):
+    """The entry in the sidebar of Files of ACCOUNT, made as that account."""
     try:
-        account = pwd.getpwnam(READERS)
+        account = pwd.getpwnam(ACCOUNT)
     except KeyError:
         return
-    path = os.path.join(account.pw_dir, LINK_NAMES["de" if german() else "en"])
     wanted = keeping or (os.path.isdir(KEPT) and bool(os.listdir(KEPT)))
     code = ("import os, sys\n"
-            "path, target, wanted = sys.argv[1:]\n"
-            "if wanted == 'yes' and not os.path.lexists(path):\n"
-            "    os.symlink(target, path)\n"
-            "elif wanted == 'no' and os.path.islink(path) and os.readlink(path) == target:\n"
-            "    os.unlink(path)\n")
-    subprocess.run(["/usr/bin/python3", "-I", "-c", code, path, KEPT, "yes" if wanted else "no"], cwd="/",
+            "path, uri, name, wanted = sys.argv[1:]\n"
+            "try:\n"
+            "    with open(path, encoding='utf-8') as f:\n"
+            "        lines = f.read().splitlines()\n"
+            "except FileNotFoundError:\n"
+            "    lines = []\n"
+            "there = [line for line in lines if line.split(' ')[0] == uri]\n"
+            "if bool(there) != (wanted == 'yes'):\n"
+            "    lines = [line for line in lines if line not in there] + ([] if there else [uri + ' ' + name])\n"
+            "    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)\n"
+            "    with open(path + '.new', 'w', encoding='utf-8') as f:\n"
+            "        f.writelines(line + '\\n' for line in lines)\n"
+            "    os.replace(path + '.new', path)\n")
+    subprocess.run(["/usr/bin/python3", "-I", "-c", code, os.path.join(account.pw_dir, ".config/gtk-3.0/bookmarks"),
+                    f"admin://{KEPT}", PLACE_NAMES["de" if german() else "en"], "yes" if wanted else "no"], cwd="/",
                    user=account.pw_uid, group=account.pw_gid, extra_groups=[], check=False, timeout=30)
 
 
@@ -297,9 +297,9 @@ def main(args):
             result = subprocess.run(["/usr/bin/find", os.path.join(OLD, name), "-xdev", "-delete"],
                                     check=False).returncode or result
     if settings["keep"]:
-        kept_directory(readers_gid())
+        kept_directory()
     expire(settings)
-    link_for_readers(settings["keep"])
+    place_in_files(settings["keep"])
     return result
 
 

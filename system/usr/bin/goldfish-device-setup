@@ -404,10 +404,10 @@ DAILY_RESTART_TEXT = tr("A device that was used and stayed on or asleep over nig
                         "Files saved only on the device are gone then.",
                         "Blieb ein Gerät nach der Benutzung über Nacht an oder im Ruhezustand, startet es neu, sobald es "
                         "niemand benutzt. Nur auf dem Gerät gespeicherte Dateien sind dann weg.")
-KEEP_FILES_TEXT = tr("Files somebody saved only on the device, for a few days. In the account admin they are in the folder "
-                     "Kept files. Without browser data and hidden files. Applies from the next session.",
-                     "Nur auf dem Gerät gespeicherte Dateien, für ein paar Tage. Im Konto admin liegen sie im Ordner "
-                     "„Aufgehobene Dateien“. Ohne Browserdaten und versteckte Dateien. Gilt ab der nächsten Sitzung.")
+KEEP_FILES_TEXT = tr("Files somebody saved only on the device, for a few days. In the account admin, Files lists them as "
+                     "Kept files and asks for the main password. Without browser data and hidden files. Applies from the next session.",
+                     "Nur auf dem Gerät gespeicherte Dateien, für ein paar Tage. Im Konto admin stehen sie in Dateien unter "
+                     "„Aufgehobene Dateien“ und brauchen das Hauptpasswort. Ohne Browserdaten und versteckte Dateien. Gilt ab der nächsten Sitzung.")
 KEEP_LIMIT_TEXTS = {
     "session_mb": (tr("Megabytes per session", "Megabyte je Sitzung"),
                    tr("If it is more, nothing of this session is kept.", "Ist es mehr, wird von dieser Sitzung nichts aufgehoben.")),

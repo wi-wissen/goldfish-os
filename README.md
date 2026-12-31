@@ -168,7 +168,7 @@ specification is [docs/SPEC.md](docs/SPEC.md).
   | App *Schulserver* | see, start and switch off devices, new passwords for Schüler:innen | accounts, import, passwords of Lehrer:innen and Admins, folders, tablets |
   | Device | | name, room, what it shows at the start, daily restart, passwords, technical settings from a stick |
   | Network | | Wi-Fi, printers, connection to the school server, server roles |
-  | System | | root shell, system packages, boot menu, backups |
+  | System | | root shell, system packages, boot menu, backups, [forgotten files](#forgotten-files) |
 
   Whose password a prompt takes is set for each action in
   `system/usr/share/polkit-1/rules.d/10-goldfish.rules`; the prompt says which one it
@@ -995,9 +995,10 @@ in *Downloads* says so.
   a restart or a power cut without a sign-out. Not the browser's data, hidden files and
   folders, links, and the note itself.
 - **Where.** `/var/lib/goldfish/kept-files/`, one folder per session, named after its begin
-  and end: `2026-12-30 10.42 bis 11.25`. `root` and `admin` can read it, `guest` cannot. In
-  the account `admin` the link *Aufgehobene Dateien* in the home folder leads there. `guest`
-  is a shared account, so look for the device and the time, not for a name.
+  and end: `2026-12-30 10.42 bis 11.25`. They are other people's files, so only the
+  main password opens them: in the account `admin` click *Aufgehobene Dateien* in the
+  sidebar of *Dateien* and copy the file to your own folder or a stick. `guest` is a shared
+  account, so look for the device and the time, not for a name.
 - **Limits.** A session with more than `session_mb` megabytes (500) is not kept at all;
   only the files that would be kept count. After `days` (14) the files are deleted. All
   sessions together use at most `disk_percent` (10) percent of the disk, the oldest goes
@@ -1005,8 +1006,7 @@ in *Downloads* says so.
 - **Switched off** again, nothing new is kept, and what is there goes after its time.
 - The disk is not encrypted: whoever takes it out can read these files.
 
-`goldfish-home-cleanup` does this in the background after every reset and once a day; its
-constant `READERS` is the one place that says which account may read the files.
+`goldfish-home-cleanup` does this in the background after every reset and once a day.
 - **Teacher PCs** follow the same rules: they use the same account.
 
 The VM test (`.github/test-vm/day-test.sh`) sleeps for real (S3) and passes midnight. It

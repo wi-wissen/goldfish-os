@@ -13,8 +13,8 @@
 #   check 35d a reset that fails locks only guest: the login screen says why,
 #             admin signs in; the next start unlocks it
 #   check 35e guest has no "switch user"
-#   check 35f with "keep_files" on, admin finds a file after Abmelden and one
-#             after a restart without it, guest cannot read them; a session
+#   check 35f with "keep_files" on, root finds a file after Abmelden and one
+#             after a restart without it, admin and guest cannot read them; a session
 #             that is too large is not kept, an old one is deleted
 
 rs_home=/var/home/guest
@@ -162,7 +162,9 @@ rs_keep_check() {
     vm_root "for _ in \$(seq 30); do [ -n \"\$(ls ${kept})\" ] && break; sleep 1; done; ls -laRZ ${kept}" | tee "$artifacts/reset-kept.txt"
     session=$(vm_root "ls ${kept}")
     [[ $session =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}.*bis ]] || fail "no session was kept (reset-kept.txt)"
-    vm_root "runuser -u admin -- cat ~admin/'Aufgehobene Dateien'/'${session}'/Downloads/essay.txt" | grep -qx essay || fail "admin does not find the file"
+    vm_root "cat '${kept}/${session}/Downloads/essay.txt'" | grep -qx essay || fail "the file was not kept"
+    vm_root "runuser -u admin -- cat '${kept}/${session}/Downloads/essay.txt'" > /dev/null 2>&1 && fail "admin can read kept files without the main password"
+    vm_root "grep -qx 'admin://${kept} Aufgehobene Dateien' ~admin/.config/gtk-3.0/bookmarks" || fail "Files of admin has no entry for the kept files"
     vm_root "find ${kept} -name '.*'" | grep . && fail "hidden files were kept"
 
     # Too large: nothing. Then a restart in the middle of a session.
@@ -182,7 +184,7 @@ rs_keep_check() {
     vm_root "find ${kept} -name large" | grep . && fail "a session over the limit was kept"
     vm_root "test ! -e '${kept}/${session}'" || fail "a session older than 14 days was not deleted"
     [ -z "$(rs_denials | tee "$artifacts/reset-denials-3.txt")" ] || fail "SELinux denied something (reset-denials-3.txt)"
-    pass "check 35f: admin finds a forgotten file after Abmelden and after a restart, guest cannot read it; a too large session is not kept, an old one is deleted (reset-kept.txt, reset-kept-2.txt)"
+    pass "check 35f: a forgotten file is kept after Abmelden and after a restart, for root only, with an entry in admin's Files; a too large session is not kept, an old one is deleted (reset-kept.txt, reset-kept-2.txt)"
 }
 run_check reset-keep-files rs_keep_check rs_keep_restore
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keeping files that were saved only in the shared account (goldfish-home-
 # cleanup): off by default; on, the visible files of a session can be read by
-# admin and not by guest, also after a restart without a sign-out (the next
+# root and neither by admin nor by guest, also after a restart without a sign-out (the next
 # script); too large a session and old ones are not there.
 set -euo pipefail
 source /repo/.github/test-reset/lib.sh
@@ -18,7 +18,9 @@ wait_cleaned() {
     done
     fail "the old layer was not deleted"
 }
-as_admin() { runuser -u admin -- "$@"; }
+bookmarks=/var/home/admin/.config/gtk-3.0/bookmarks
+entry="admin://$kept Aufgehobene Dateien"
+runuser -u admin -- bash -c 'mkdir -p ~/.config/gtk-3.0; echo "file:///var/home/admin/Own Mine" > ~/.config/gtk-3.0/bookmarks'
 
 # --- off, as delivered
 sign_in 'echo essay > ~/Downloads/essay.txt' || fail "guest cannot sign in"
@@ -66,15 +68,18 @@ got=$(cd "$session" && find . -type f -print0 | sort -z | tr '\n\0' '?\n')
 want=$'./Downloads/My essay.txt\n./Downloads/Project/part.txt\n./Downloads/a?line\n./Downloads/run.sh\n./Work/in the home.txt'
 [ "$got" = "$want" ] || fail "kept was: $got"
 [ -z "$(find "$session" ! -type f ! -type d)" ] || fail "something else than files was kept"
-[ -z "$(find "$session" -type f ! -perm 0640 -o -type d ! -perm 0750 -o ! -user root -o ! -group admin)" ] || fail "wrong rights: $(ls -lR "$session")"
-[ "$(as_admin cat "$session/Downloads/My essay.txt")" = essay ] || fail "admin cannot read a kept file"
-[ "$(as_admin cat "/var/home/admin/Aufgehobene Dateien/${session##*/}/Work/in the home.txt")" = home ] || fail "admin has no link to the kept files"
-[ "$(stat -c %U:%F "/var/home/admin/Aufgehobene Dateien")" = "admin:symbolic link" ] || fail "the link is not admin's"
-as_admin touch "$session/x" 2> /dev/null && fail "admin can change kept files"
+[ -z "$(find "$session" -type f ! -perm 0600 -o -type d ! -perm 0700 -o ! -user root -o ! -group root)" ] || fail "wrong rights: $(ls -lR "$session")"
+[ "$(cat "$session/Downloads/My essay.txt")" = essay ] || fail "root cannot read a kept file"
+[ "$(stat -c %U:%a "$kept")" = root:700 ] || fail "the folder of the kept files is open"
+[ "$(cat "$bookmarks")" = "file:///var/home/admin/Own Mine
+$entry" ] || fail "the sidebar of admin's Files has: $(cat "$bookmarks")"
+[ "$(stat -c %U "$bookmarks")" = admin ] || fail "the bookmarks are not admin's"
 for command in "ls $kept" "cat '$session/Downloads/My essay.txt'" "$session/Downloads/run.sh"; do
-    runuser -u guest -- bash -c "$command" > /dev/null 2>&1 && fail "guest can: $command"
+    for user in guest admin; do
+        runuser -u "$user" -- bash -c "$command" > /dev/null 2>&1 && fail "$user can: $command"
+    done
 done
-pass "a session's visible files are kept under its time, for admin to read and not for guest; hidden files, the browser's, links and the note are not"
+pass "a session's visible files are kept under its time, for root only, and admin's Files has an entry for them; hidden files, the browser's, links and the note are not"
 
 # --- a session without files leaves nothing, one that is too large neither
 sign_in 'true'
@@ -107,7 +112,7 @@ systemctl start goldfish-home-cleanup.service
 [ "$(ls "$kept" | tr '\n' ,)" = "session 2,session 3," ] || fail "of three sessions with 4 % of the disk each these are left: $(ls "$kept")"
 pass "old sessions go after their time, and the oldest when all together use more than their part of the disk"
 
-# --- switched off again: nothing new, and the link goes with the last file
+# --- switched off again: nothing new, and the entry goes with the last file
 echo '{"version": 1, "room": "r310", "number": "01", "keep_files": {"keep": "off"}}' > "$config/device.json"
 sign_in 'echo x > ~/Downloads/x'
 sign_out
@@ -115,7 +120,7 @@ wait_cleaned
 [ "$(ls "$kept" | tr '\n' ,)" = "session 2,session 3," ] || fail "a session was kept although the device has it off"
 rm -rf "${kept:?}"/*
 systemctl start goldfish-home-cleanup.service
-[ ! -L "/var/home/admin/Aufgehobene Dateien" ] || fail "the link to the kept files is still there"
+[ "$(cat "$bookmarks")" = "file:///var/home/admin/Own Mine" ] || fail "admin's Files still has the entry, or lost another: $(cat "$bookmarks")"
 grep -q aufgehoben "$note" && fail "the note still says that files are kept"
 pass "a device can have its own setting; switched off, nothing new is kept"
 
