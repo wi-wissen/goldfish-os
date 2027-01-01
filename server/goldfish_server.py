@@ -616,10 +616,9 @@ def file_sha256(path):
 def settings_index(files, wallpaper):
     """The answer of /v1/settings (bytes, the same for the same settings)
     and its ETag. The main password's hash stands beside the files, not in
-    admin.json: a tablet refuses an admin.json with a key it does not know,
-    and has no use for it. The school's key leaves this server only as its
-    public half and encrypted with the admin password (goldfish_school_key),
-    also beside the files: a tablet expects the usable key there."""
+    admin.json: devices and tablets take it from there. The school's key
+    leaves this server only as its public half and encrypted with the admin
+    password (goldfish_school_key), also beside the files."""
     index = {"version": 1, "files": files, "wallpaper": file_sha256(wallpaper) if wallpaper else None}
     if "classroom" in files:
         import goldfish_school_key as school_key
