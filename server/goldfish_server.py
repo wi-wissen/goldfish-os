@@ -65,6 +65,8 @@ import socket
 import ssl
 import subprocess
 
+import goldfish_tablets
+
 PORT = 47110
 SERVICE_TYPE = "_goldfish-server._tcp"
 PROTOCOL = 1
@@ -113,7 +115,8 @@ WALLPAPER_LIMIT = 21 * 1024 * 1024
 # stick first, in its order ("date": the day the device was paired), then
 # the further ones.
 CSV_COLUMNS = ("name", "room", "number", "mac_wired", "mac_wireless", "serial", "date", "image_version",
-               "last_seen", "roles", "ip_addresses", "vendor", "model", "cpu", "ram", "disk", "updates")
+               "last_seen", "roles", "ip_addresses", "vendor", "model", "cpu", "ram", "disk", "updates",
+               *goldfish_tablets.KEYS)
 
 
 class ServerError(Exception):
@@ -455,7 +458,8 @@ INVENTORY_KEYS = ("name", "room", "number", "roles", "mac_wired", "mac_wireless"
 
 def clean_inventory(data):
     """The inventory fields of a report as short printable texts (whatever
-    else it holds is dropped)."""
+    else it holds is dropped). A tablet's versions are checked in
+    goldfish_tablets; other devices do not have those fields."""
     if not isinstance(data, dict):
         return {}
     clean = {}
@@ -464,7 +468,7 @@ def clean_inventory(data):
         if not isinstance(value, str):
             value = ""
         clean[key] = "".join(ch for ch in value if ch.isprintable())[:200]
-    return clean
+    return {**clean, **goldfish_tablets.clean(data)}
 
 
 # What a spreadsheet takes for the beginning of a formula (also after spaces).

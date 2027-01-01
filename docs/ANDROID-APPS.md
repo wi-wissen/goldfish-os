@@ -90,12 +90,39 @@ data; what was not used for the longest time goes first.
 - **Secrets:** a fixed address may hold one in its query. Addresses are therefore never
   logged and never appear in a request to the cache; logs name the host only.
 
+## The versions of a tablet
+
+On Goldfish OS the apps and the system are one image with one version. On a tablet the app Guppy
+and Android are updated apart, so the page *Geräte* shows both, each with its state, in the column
+*Version*. For this a tablet may add to its report (`POST /v1/report`) beside `image_version`
+(`Guppy 0.3.0`):
+
+| Field | Value |
+| --- | --- |
+| `image_state` | state of Guppy: `current`, `loading`, `waiting` |
+| `android_version` | `14` |
+| `android_patch` | the security patch level, `2026-11-05` |
+| `android_state` | `current` (no update reported), `waiting`, `installing` (asked to install; Android tells nobody how far it is) |
+| `android_waiting_since` | the day the update came, only while it waits or installs |
+| `android_support_end` | the end of Google's security updates for this Android version, from endoflife.date (MIT licence); Guppy brings the list with it, no device asks that site |
+
+All of them are optional, and a device whose `image_version` does not begin with `Guppy ` has none.
+They come from the tablet, so the server keeps only what has exactly this form
+(`goldfish_tablets.py`). An older server drops the fields; for an older tablet the page shows its one
+version as before.
+
+A mark in the cell says that the security updates for this version of Android have ended, or that the
+patch level is older than 180 days. The sentence is in the details, which a click on the row opens.
+*Update jetzt laden* goes for Guppy and for Android. The page asks first if a tablet is among the
+devices, because it restarts by itself after an Android update.
+
 ## Tests
 
 `server/tests/test_android.py` and `test_android_cache.py` need no VM: checks of the file,
 APK reading, one download for many requests, Range, ETag, old versions, refused addresses,
 and the real `nginx.conf` with the pinned nginx image. `server/tests/app-tablets.py` drives
-the page *Tablets* and takes pictures. `.github/workflows/test-android.yml` runs them in a
+the page *Tablets* and takes pictures. `test_tablets.py` and `app-devices.py` do the same for
+the versions of a tablet on the page *Geräte*. `.github/workflows/test-android.yml` runs them in a
 few minutes. The VM test, which is close to its time limit, is not made longer: it does not
 show the tablets' apps behind the real containers with SELinux. In Guppy an emulator
 (Android 11 and 16) runs against this code.

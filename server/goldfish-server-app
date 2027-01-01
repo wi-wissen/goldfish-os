@@ -47,7 +47,8 @@ does, confirmed, and the report holds the result (VM test).
 Power (stage S5, goldfish_server_classroom.py): each row's menu, and the
 header bar's menu for all devices shown (the filters make the selection):
 Einschalten, Neu starten, Ausschalten, Update jetzt laden. Restart and
-switch-off ask first; the devices show a notice for 60 seconds.
+switch-off ask first; the devices show a notice for 60 seconds. The
+update asks only if a tablet is among them, because it may restart for it.
 
 Gerät entfernen in the same menu ends a device's access to the server; after
 a lost one the app leads through the secrets to set anew
@@ -71,6 +72,7 @@ sys.path.insert(0, "/usr/lib/goldfish")
 import goldfish_server as gs  # noqa: E402
 from goldfish_common import german, tr  # noqa: E402
 import goldfish_server_ui as ui  # noqa: E402
+import goldfish_tablets as tablets  # noqa: E402
 
 APP_ID = "io.github.wi_wissen.GoldfishOS.Server"
 HELPER = "/usr/libexec/goldfish-server/goldfish-server-admin"            # the main password
@@ -471,6 +473,8 @@ class ServerWindow(Adw.ApplicationWindow):
             return (device.get("mac_wired") or device.get("mac_wireless") or "").split(" ")[0]
         if key == "updates":
             return channel_text(device.get("updates", ""))
+        if key == "image_version" and (lines := tablets.lines(device)):
+            return "\n".join(f"{name} {text}" for name, text in lines)
         return device.get(key, "")
 
     def bind_cell(self, _factory, item, key):
@@ -501,21 +505,33 @@ class ServerWindow(Adw.ApplicationWindow):
                     box.append(badge)
         if key == "last_seen" and old(device):
             label.add_css_class("goldfish-old")
+        if key == "image_version" and (warnings := tablets.warnings(device)):
+            text = "\n".join(warnings)
+            sign = Gtk.Image(icon_name="dialog-warning-symbolic", tooltip_text=text, css_classes=["goldfish-old"])
+            sign.update_property([Gtk.AccessibleProperty.LABEL], [text])
+            box.append(sign)
 
     def matches(self, row):
         device = row.device
         text = self.search.get_text().strip().lower()
         if text and not any(text in str(device.get(k, "")).lower()
                             for k in ("name", "room", "model", "mac_wired", "mac_wireless", "image_version",
-                                      "ip_addresses", "serial")):
+                                      "ip_addresses", "serial")) \
+                and text not in self.android(device).lower():
             return False
         room = self.rooms.get_selected()
         if 0 < room <= len(self.room_list) and device.get("room", "") != self.room_list[room - 1]:
             return False
         version = self.versions.get_selected()
-        if 0 < version <= len(self.version_list) and device.get("image_version", "") != self.version_list[version - 1]:
+        if 0 < version <= len(self.version_list) and self.version_list[version - 1] not in (device.get("image_version", ""),
+                                                                                          self.android(device)):
             return False
         return True
+
+    @staticmethod
+    def android(device):
+        """"Android 14", or "" for a device that does not say so."""
+        return f"Android {device['android_version']}" if device.get("android_version") else ""
 
     def filter_changed(self):
         self.filter.changed(Gtk.FilterChange.DIFFERENT)
@@ -524,7 +540,7 @@ class ServerWindow(Adw.ApplicationWindow):
     def loaded(self, devices):
         self.room_list = sorted({d.get("room", "") for d in devices if d.get("room")})
         self.version_list = sorted({d.get("image_version", "") for d in devices if d.get("image_version")},
-                                   reverse=True)
+                                   reverse=True) + sorted({self.android(d) for d in devices} - {""}, reverse=True)
         self.rooms.set_model(Gtk.StringList.new([tr("All rooms", "Alle Räume")] + self.room_list))
         self.versions.set_model(Gtk.StringList.new([tr("All versions", "Alle Versionen")] + self.version_list))
         self.store.remove_all()
@@ -580,7 +596,32 @@ class ServerWindow(Adw.ApplicationWindow):
             dialog.connect("response", lambda _d, response: response == "go" and self.power(action, names))
             dialog.present(self)
             return
+        if action == "update" and not confirmed and self.ask_tablets(names):
+            return
         self.power(action, names)
+
+    def ask_tablets(self, names):
+        """Before the update of a tablet: it means Guppy and Android, and the
+        tablet may be away for a while. False if none of NAMES is a tablet."""
+        rows = [self.store.get_item(i).device for i in range(self.store.get_n_items())]
+        count = len({d.get("name") for d in rows if d.get("name") in names and tablets.is_tablet(d)})
+        if not count:
+            return False
+        body = tr("This is for Guppy and for Android. If an Android update is waiting, the tablet restarts by itself "
+                  "afterwards and cannot be used for some minutes. What is not saved is lost.",
+                  "Das gilt für Guppy und für Android. Wartet ein Android-Update, startet das Tablet danach von selbst neu und "
+                  "ist einige Minuten nicht zu benutzen. Was nicht gespeichert ist, geht verloren.")
+        if len(names) > 1:
+            body = tr(f"Tablets among the {len(names)} devices: {count}. ",
+                      f"Tablets unter den {len(names)} Geräten: {count}. ") + body
+        dialog = Adw.AlertDialog(heading=tr("Load update now?", "Update jetzt laden?"), body=body)
+        dialog.add_response("cancel", tr("Cancel", "Abbrechen"))
+        dialog.add_response("go", tr(*POWER_TEXTS["update"][0]))
+        dialog.set_response_appearance("go", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_close_response("cancel")
+        dialog.connect("response", lambda _d, response: response == "go" and self.power("update", names))
+        dialog.present(self)
+        return True
 
     def power(self, action, names):
         def work():
@@ -697,6 +738,7 @@ class ServerWindow(Adw.ApplicationWindow):
 
     def show_details(self, device):
         """A click on a row: everything the device reported, in a dialog."""
+        patch = tablets.day(device.get("android_patch"))
         items = [
             (tr("Room", "Raum"), device.get("room")),
             (tr("Seat", "Platz"), device.get("number")),
@@ -709,7 +751,9 @@ class ServerWindow(Adw.ApplicationWindow):
             (tr("MAC address (cable)", "MAC-Adresse (Kabel)"), device.get("mac_wired")),
             (tr("MAC address (Wi-Fi)", "MAC-Adresse (WLAN)"), device.get("mac_wireless")),
             (tr("IP addresses", "IP-Adressen"), device.get("ip_addresses")),
-            (tr("Version", "Version"), device.get("image_version")),
+            *(tablets.lines(device) or [(tr("Version", "Version"), device.get("image_version"))]),
+            (tr("Security patch of", "Sicherheitsstand vom"), patch and tablets.day_text(patch)),
+            (tr("Warning", "Warnung"), "\n".join(tablets.warnings(device))),
             (tr("Channel", "Kanal"), channel_text(device.get("updates", ""))),
             (tr("Last seen", "Zuletzt gesehen"), seen_text(device.get("last_seen", ""))),
         ]

@@ -43,7 +43,7 @@ done
 install -m 0755 "$src/goldfish-server-lessons" "$libexec/goldfish-server-lessons"
 bash -n "$libexec/goldfish-server-lessons"
 # Each is imported here at once, so what it needs stands before it.
-for module in goldfish_server goldfish_server_rekey goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_bestschule \
+for module in goldfish_tablets goldfish_server goldfish_server_rekey goldfish_cache goldfish_accounts goldfish_server_accounts goldfish_bestschule \
     goldfish_android goldfish_android_cache goldfish_free_apps goldfish_server_ui; do
     install -D -m 0644 "$src/$module.py" "/usr/lib/goldfish/$module.py"
     python3 -c 'import importlib, sys; sys.path.insert(0, "/usr/lib/goldfish"); importlib.import_module(sys.argv[1])' "$module"
