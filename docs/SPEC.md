@@ -329,7 +329,7 @@ There are two independent roles. A **cache** (*Updates zwischenspeichern*) keeps
 
 | Secret | Distributed | How |
 | --- | --- | --- |
-| Admin password and main password (`admin.json`) | yes | as the hashes the server holds itself: admin's and root's password hash (root's beside the files, because the tablets refuse an `admin.json` with an unknown key) and the boot menu's PBKDF2 hash; never a plain password |
+| Admin password and main password (`admin.json`) | yes | as the hashes the server holds itself: admin's and root's password hash (root's beside the files, where the tablets take it from too) and the boot menu's PBKDF2 hash; never a plain password |
 | Wi-Fi password (`network.json`) | yes | read from the server's own Wi-Fi connection, applied like the stick's |
 | School key (`classroom.json`) | yes | encrypted with the admin password only, beside the public key and with the password's hash (*changed on 31 Dec 2026*); every device keeps the key, so the classroom management works without the server (*changed on 19 Dec 2026, maintainer's decision*; before: not from stage 5 on) |
 

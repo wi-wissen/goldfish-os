@@ -527,9 +527,9 @@ The checklist for a test on real hardware is
   key (from its stick, or in encrypted form from the school server's settings), teacher
   PCs work as before, and the admin password opens *Klassenraum* on every device, also
   while the server is off. The server never hands out the usable key: a teacher PC that
-  gets a new school key this way needs the admin password once. A tablet of Guppy keeps
-  the key it was set up with and gets a new one only by its own setup. The server adds one
-  thing. A Lehrer:in signed in
+  gets a new school key this way needs the admin password once. A tablet of Guppy
+  that is paired with the server needs no `classroom.json`: it takes the public key from
+  the server and has its host certificate signed there. The server adds one thing. A Lehrer:in signed in
   through *Meine Dateien* gets the classroom permission on that device without the
   admin password: the device's root helper makes a throw-away Ed25519 key in
   `/run/goldfish-classroom-teacher/` (root only), the server signs a user certificate
