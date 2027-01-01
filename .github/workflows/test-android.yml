@@ -37,7 +37,7 @@ jobs:
       - name: Unit tests
         run: |
           export GOLDFISH_NGINX="docker run --rm --network host --user $(id -u):$(id -g) --volume DIR:DIR --entrypoint /usr/sbin/nginx $NGINX_IMAGE"
-          python3 -m unittest -v server/tests/test_android.py server/tests/test_android_cache.py server/tests/test_cache.py
+          python3 -m unittest -v server/tests/test_android.py server/tests/test_android_cache.py server/tests/test_cache.py server/tests/test_tablets.py
   page:
     name: The page Tablets
     runs-on: ubuntu-latest
@@ -47,6 +47,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: dnf install --assumeyes --quiet --setopt=install_weak_deps=False python3-gobject /usr/lib64/girepository-1.0/cairo-1.0.typelib gtk4 libadwaita adwaita-icon-theme adwaita-fonts-all dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth ImageMagick
       - run: dbus-run-session xvfb-run -a -s "-screen 0 1100x800x24" python3 server/tests/app-tablets.py pictures
+        env:
+          LANG: C.UTF-8
+      - run: dbus-run-session xvfb-run -a -s "-screen 0 1100x800x24" python3 server/tests/app-devices.py pictures
         env:
           LANG: C.UTF-8
       - if: always()

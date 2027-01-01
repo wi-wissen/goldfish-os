@@ -1668,6 +1668,8 @@ tablets", on them. The school server and the caches serve them too; the design i
   as if it had loaded the app itself. The web filter must let the cache through to
   `f-droid.org`, `guppy.wi7.net`, `github.com`, `release-assets.githubusercontent.com`
   and the fixed addresses.
+- **Versions:** the page *Geräte* shows the version of Guppy and of Android apart, each with its
+  update state, and marks a tablet whose Android gets no more security updates.
 - **Apps and kiosk:** with *Einstellungen verteilen* switched on, the tablets get
   `android.json` from the page *Tablets* of the app *Schulserver*, one file for the whole
   school.
