@@ -68,6 +68,7 @@ class TabletTest(unittest.TestCase):
         self.assertEqual(told(image_state="loading", android_waiting_since=""),
                          [("Guppy", "0.3.0 · Update wird geladen"), ("Android", "14 · Update wartet")])
         self.assertEqual(told(image_state="", android_state="installing"), [("Guppy", "0.3.0"), ("Android", "14 · Update angestoßen")])
+        self.assertEqual(told(android_state="current")[1], ("Android", "14 · kein Update gemeldet"))
         self.assertEqual(gt.lines(GUPPY), [])
         self.assertEqual(gt.lines({**REPORT, "image_version": "2026.12.22.1"}), [])
         with mock.patch.dict(os.environ, {"LANGUAGE": "en"}):
@@ -82,7 +83,7 @@ class TabletTest(unittest.TestCase):
                          ["Android 14 bekommt seit dem 31.12.2026 keine Sicherheitsupdates mehr (Quelle: endoflife.date)."])
         self.assertEqual(told(android_support_end=""), [])
         self.assertEqual(told(android_patch="2026-07-05"), [])                       # 180 days
-        self.assertEqual(told(android_patch="2026-07-04"), ["Das letzte Sicherheitsupdate ist vom 04.07.2026."])
+        self.assertEqual(told(android_patch="2026-07-04"), ["Der Sicherheitsstand ist vom 04.07.2026, älter als 180 Tage."])
         self.assertEqual(len(told(android_support_end="2026-12-31", android_patch="2025-01-05")), 2)
         self.assertEqual(gt.warnings({"image_version": "2026.12.22.1"}, TODAY), [])
 

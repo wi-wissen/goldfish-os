@@ -102,7 +102,7 @@ and Android are updated apart, so the page *Geräte* shows both, each with its s
 | `image_state` | state of Guppy: `current`, `loading`, `waiting` |
 | `android_version` | `14` |
 | `android_patch` | the security patch level, `2026-11-05` |
-| `android_state` | `current`, `waiting`, `installing` (asked to install; Android tells nobody how far it is) |
+| `android_state` | `current` (no update reported), `waiting`, `installing` (asked to install; Android tells nobody how far it is) |
 | `android_waiting_since` | the day the update came, only while it waits or installs |
 | `android_support_end` | the end of Google's security updates for this Android version, from endoflife.date (MIT licence); Guppy brings the list with it, no device asks that site |
 

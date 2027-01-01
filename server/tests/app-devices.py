@@ -15,7 +15,7 @@ import os
 import sys
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,7 +56,7 @@ REPORTS = {"r12-01": {"room": "r12", "image_version": "2026.12.22.1", "updates":
                       "android_support_end": ago(300)},
            "r12-04": {"room": "r12", "image_version": "Guppy 0.2.0", "updates": "stable"},
            "r12-05": {**TABLET, "image_state": "<b>", "android_version": "14</span>", "android_state": ["x"]}}
-devices = [{**gs.clean_inventory({"name": name, **report}), "id": name, "last_seen": ""} for name, report in REPORTS.items()]
+devices = [{**gs.clean_inventory({"name": name, **report}), "id": name, "last_seen": datetime.now(timezone.utc).isoformat(timespec="seconds")} for name, report in REPORTS.items()]
 
 
 def ask(_window, request):
@@ -111,7 +111,7 @@ def checks(window):
     cells = {d["name"]: main_loop(lambda d=d: window.cell_text(d, "image_version")) for d in devices}
     day = (date.today() - timedelta(days=12)).strftime("%d.%m.%Y")
     assert cells == {"r12-01": "2026.12.22.1", "r12-02": f"Guppy 0.3.0 · aktuell\nAndroid 14 · Update wartet seit {day}",
-                     "r12-03": "Guppy 0.3.0 · Update wird geladen\nAndroid 12 · aktuell", "r12-04": "Guppy 0.2.0",
+                     "r12-03": "Guppy 0.3.0 · Update wird geladen\nAndroid 12 · kein Update gemeldet", "r12-04": "Guppy 0.2.0",
                      "r12-05": "Guppy 0.3.0"}, cells
     picture(window, "devices")
     versions = main_loop(lambda: [window.versions.get_model().get_string(i) for i in range(window.versions.get_model().get_n_items())])
@@ -142,8 +142,8 @@ def checks(window):
     # The details: the warnings in words; a laptop has the one version as before.
     main_loop(lambda: window.show_details(devices[2]))
     details = main_loop(lambda: dict(window.details))
-    assert details["Guppy"] == "0.3.0 · Update wird geladen" and details["Android"] == "12 · aktuell" and "Version" not in details, details
-    assert "keine Sicherheitsupdates mehr" in details["Warnung"] and "Das letzte Sicherheitsupdate ist vom" in details["Warnung"], details
+    assert details["Guppy"] == "0.3.0 · Update wird geladen" and details["Android"] == "12 · kein Update gemeldet" and "Version" not in details, details
+    assert "keine Sicherheitsupdates mehr" in details["Warnung"] and "Der Sicherheitsstand ist vom" in details["Warnung"], details
     picture(window, "details")
     main_loop(lambda: window.get_visible_dialog().force_close())
     main_loop(lambda: window.show_details(devices[0]))

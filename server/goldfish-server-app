@@ -608,9 +608,9 @@ class ServerWindow(Adw.ApplicationWindow):
         if not count:
             return False
         body = tr("This is for Guppy and for Android. If an Android update is waiting, the tablet restarts by itself "
-                  "afterwards and cannot be used for some minutes.",
+                  "afterwards and cannot be used for some minutes. What is not saved is lost.",
                   "Das gilt für Guppy und für Android. Wartet ein Android-Update, startet das Tablet danach von selbst neu und "
-                  "ist einige Minuten nicht zu benutzen.")
+                  "ist einige Minuten nicht zu benutzen. Was nicht gespeichert ist, geht verloren.")
         if len(names) > 1:
             body = tr(f"Tablets among the {len(names)} devices: {count}. ",
                       f"Tablets unter den {len(names)} Geräten: {count}. ") + body
@@ -752,7 +752,7 @@ class ServerWindow(Adw.ApplicationWindow):
             (tr("MAC address (Wi-Fi)", "MAC-Adresse (WLAN)"), device.get("mac_wireless")),
             (tr("IP addresses", "IP-Adressen"), device.get("ip_addresses")),
             *(tablets.lines(device) or [(tr("Version", "Version"), device.get("image_version"))]),
-            (tr("Security update of", "Sicherheitsupdate vom"), patch and tablets.day_text(patch)),
+            (tr("Security patch of", "Sicherheitsstand vom"), patch and tablets.day_text(patch)),
             (tr("Warning", "Warnung"), "\n".join(tablets.warnings(device))),
             (tr("Channel", "Kanal"), channel_text(device.get("updates", ""))),
             (tr("Last seen", "Zuletzt gesehen"), seen_text(device.get("last_seen", ""))),

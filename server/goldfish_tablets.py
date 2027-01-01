@@ -11,6 +11,7 @@ optional, "" or missing if it does not know:
     "android_version": "14"
     "android_patch": "2026-11-05"           the security patch level
     "android_state": "current" | "waiting" | "installing"
+        "current": nothing has been reported to Android as waiting
         "installing": asked to install it; Android tells nobody how far it is
     "android_waiting_since": "2026-12-20"
     "android_support_end": "2027-03-01"
@@ -90,7 +91,8 @@ def lines(device):
     guppy = {"current": tr("up to date", "aktuell"), "loading": tr("update is loading", "Update wird geladen"),
              "waiting": tr("update waiting", "Update wartet")}.get(device.get("image_state"))
     since = day(device.get("android_waiting_since"))
-    android = {"current": tr("up to date", "aktuell"), "installing": tr("update started", "Update angestoßen"),
+    # Android does not tell whether it is up to date, only what its maker has reported.
+    android = {"current": tr("no update reported", "kein Update gemeldet"), "installing": tr("update started", "Update angestoßen"),
                "waiting": tr("update waiting", "Update wartet") + (tr(" since ", " seit ") + day_text(since) if since else "")
                }.get(device.get("android_state"))
     return [("Guppy", " · ".join(filter(None, [device["image_version"].removeprefix(PREFIX), guppy]))),
@@ -106,6 +108,6 @@ def warnings(device, today=None):
                          f"Android {version} bekommt seit dem {day_text(end)} keine Sicherheitsupdates mehr "
                          "(Quelle: endoflife.date)."))
     if patch and (today - patch).days > PATCH_DAYS:
-        result.append(tr(f"The last security update is from {day_text(patch)}.",
-                         f"Das letzte Sicherheitsupdate ist vom {day_text(patch)}."))
+        result.append(tr(f"The security patch level is from {day_text(patch)}, more than {PATCH_DAYS} days ago.",
+                         f"Der Sicherheitsstand ist vom {day_text(patch)}, älter als {PATCH_DAYS} Tage."))
     return result
